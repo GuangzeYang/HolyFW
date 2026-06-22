@@ -4,6 +4,46 @@ HolyFramework 是一个面向企业内网场景的分布式任务执行框架。
 
 当前任务生成链路默认使用 DeepSeek API，但调用层已经抽象到 `commander/agent_request_abc.py`，后续可以继续扩展其它模型实现。领域场景、角色职责和任务模板定义在 `domain_resource.md`，它既是说明文档，也是运行时资源文件。
 
+
+
+## 开发者必读
+
+注意：不许上传虚拟环境等大文件
+
+```powershell
+# clone 项目到本地，首次执行返回认证失败是正常情况
+(base) PS > git clone https://git.xlc241.com.cn/ethan/HolyFW.git
+Cloning into 'HolyFW'...
+remote: Failed to authenticate user
+fatal: Authentication failed for 'https://git.xlc241.com.cn/ethan/HolyFW.git/'
+
+(base) PS > git clone https://git.xlc241.com.cn/ethan/HolyFW.git
+Cloning into 'HolyFW'...
+remote: Enumerating objects: 226, done.
+remote: Counting objects: 100% (226/226), done.
+remote: Compressing objects: 100% (224/224), done.
+remote: Total 226 (delta 140), reused 0 (delta 0), pack-reused 0 (from 0)
+Receiving objects: 100% (226/226), 135.13 KiB | 369.00 KiB/s, done.
+Resolving deltas: 100% (140/140), done.
+
+# 切换到项目目录
+(base) PS > cd .\HolyFW\
+
+# 查看当前所有分支
+# master是整个程序的主分支，在生产环境中使用的
+# Dev是开发分支，所有未经过测试的代码与改动都提交到该分支暂存，确保功能没有bug后，在云端申请合并到master分支
+(base) PS \HolyFW> git branch -a
+* master
+  remotes/origin/Dev
+  remotes/origin/HEAD -> origin/master
+  remotes/origin/master
+
+# 切换分支开发
+(base) PS \HolyFW> git switch Dev
+```
+
+
+
 ## 项目做什么
 
 这个项目的目标是模拟一个接近真实的小型企业内网环境，让不同角色在不同主机上执行符合职责的日常任务，持续产生正常、可观测的网络活动。
