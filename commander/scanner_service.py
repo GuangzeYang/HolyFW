@@ -7,7 +7,7 @@ import logging
 from datetime import date, datetime, timedelta
 from typing import Any, Callable
 
-from common import existing_task_id, new_task_id
+from common import BEIJING_TZ, existing_task_id, new_task_id
 
 try:
     from logging_setup import log_extra
@@ -133,7 +133,7 @@ class TaskScanService:
                         "status": "failed",
                         "exit_code": -1,
                         "report_message": reason,
-                        "completed_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                        "completed_at": datetime.now(BEIJING_TZ).isoformat(timespec="seconds"),
                     }
                     self.repository.update_task_fields_by_index(
                         date_str,
@@ -191,7 +191,7 @@ class TaskScanService:
                     resolved_id = str(getattr(outcome, "task_id", "") or task_id)
                     task["task_id"] = resolved_id or "__dispatched__"
                     if not task.get("issued_at"):
-                        task["issued_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+                        task["issued_at"] = datetime.now(BEIJING_TZ).isoformat(timespec="seconds")
                     pointer = self._move_pointer_after_success(role_key, tasks, pointer, role_pointers)
                     # Dispatch at most one task per role in a scan pass.
                     break

@@ -120,6 +120,30 @@ class RepositoryTests(unittest.TestCase):
         )
         self.assertFalse(result["ok"])
 
+    def test_deadlines_from_utc_are_saved_in_beijing_time(self) -> None:
+        self.repo.bind_dispatched_task(
+            date_str=self.today,
+            role="hr",
+            task_id="abc12345",
+            task_text="t1",
+            expiry_time="2026-11-01T02:22:23+00:00",
+        )
+        item = self.repo.load_day(self.today)["hr"][0]
+        self.assertEqual(item["expiry_time"], "2026-11-01T10:22:23+08:00")
+        self.assertTrue(item["issued_at"].endswith("+08:00"))
+
+        self.assertTrue(self.repo.update_task_expiry(
+            self.today, "hr", "abc12345", "2026-11-01T02:19:35.406747Z",
+        ))
+        item = self.repo.load_day(self.today)["hr"][0]
+        self.assertEqual(item["expiry_time"], "2026-11-01T10:19:35.406747+08:00")
+
+        self.repo.update_task_report(
+            f"{self.today}_hr_abc12345", "successed", "", 0,
+        )
+        item = self.repo.load_day(self.today)["hr"][0]
+        self.assertTrue(item["completed_at"].endswith("+08:00"))
+
     def test_waiting_visibility_respects_expiry(self) -> None:
         future = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
         self.repo.bind_dispatched_task(
@@ -143,6 +167,11 @@ class RepositoryTests(unittest.TestCase):
             planned_time="09:01",
         )
 
+        # Existing task files may still contain deadlines written in UTC.
+        data = self.repo.load_day(self.today)
+        data["hr"][0]["expiry_time"] = past
+        self.repo.save_day(self.today, data)
+
         expired = self.repo.expire_waiting_tasks(self.today)
 
         self.assertEqual(len(expired), 1)
@@ -150,6 +179,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(item["status"], "failed")
         self.assertEqual(item["exit_code"], -1)
         self.assertIn("deadline expired", item["report_message"])
+        self.assertTrue(item["completed_at"].endswith("+08:00"))
 
     def test_report_overwrites_successed_with_latest_failed_result(self) -> None:
         expiry = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()

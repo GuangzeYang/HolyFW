@@ -12,7 +12,7 @@ from typing import Any
 
 from filelock import FileLock
 
-from common import existing_task_id, load_json_file, parse_task_ref, save_json_atomic, tasks_path
+from common import BEIJING_TZ, existing_task_id, load_json_file, parse_task_ref, save_json_atomic, tasks_path
 
 try:
     from runtime_config import get_storage_config, load_runtime_config
@@ -89,7 +89,7 @@ class DailyTaskRepository:
         if not isinstance(tasks, list):
             return False
 
-        now = datetime.now().astimezone()
+        now = datetime.now(BEIJING_TZ)
         for item in tasks:
             if not isinstance(item, dict) or item.get("status") != "waiting":
                 continue
@@ -161,7 +161,7 @@ class DailyTaskRepository:
                 }
                 tasks.append(matched)
 
-            issued = datetime.now().astimezone().isoformat()
+            issued = datetime.now(BEIJING_TZ).isoformat()
             matched["task_id"] = task_id
             if task_text:
                 matched["task"] = task_text
@@ -172,7 +172,11 @@ class DailyTaskRepository:
                 )
             matched["status"] = next_status
             matched["issued_at"] = issued
-            matched["expiry_time"] = expiry_time
+            matched["expiry_time"] = (
+                datetime.fromisoformat(expiry_time.replace("Z", "+00:00"))
+                .astimezone(BEIJING_TZ).isoformat()
+                if expiry_time else expiry_time
+            )
             save_json_atomic(path, data)
 
     def get_task_by_index(self, date_str: str, role: str, index: int) -> dict[str, Any] | None:
@@ -280,7 +284,11 @@ class DailyTaskRepository:
                     and item.get("task_id") == task_id
                     and item.get("status") == "waiting"
                 ):
-                    item["expiry_time"] = expiry_time
+                    item["expiry_time"] = (
+                        datetime.fromisoformat(expiry_time.replace("Z", "+00:00"))
+                        .astimezone(BEIJING_TZ).isoformat()
+                        if expiry_time else expiry_time
+                    )
                     save_json_atomic(path, data)
                     return True
         return False
@@ -290,7 +298,7 @@ class DailyTaskRepository:
         path = self.day_path(date_str)
         if not path.exists():
             return []
-        now = datetime.now().astimezone()
+        now = datetime.now(BEIJING_TZ)
         expired: list[dict[str, str]] = []
         with self.locked_path(path):
             data = load_json_file(path)
@@ -407,7 +415,7 @@ class DailyTaskRepository:
                     existing_task_id(item.get("task_id")) == wanted or item.get("task_id") == task_id
                 ):
                     item["status"] = status
-                    item["completed_at"] = datetime.now().astimezone().isoformat()
+                    item["completed_at"] = datetime.now(BEIJING_TZ).isoformat()
                     if message is not None:
                         item["report_message"] = message
                     if exit_code is not None:

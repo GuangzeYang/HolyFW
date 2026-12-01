@@ -7,7 +7,7 @@ import re
 import random
 import time
 import uuid
-from datetime import date
+from datetime import date, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -15,6 +15,7 @@ DATE_FULL = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DATE_MD = re.compile(r"^\d{2}-\d{2}$")
 UUID_HEX_NO_HYPHEN = re.compile(r"^[0-9a-fA-F]{8,32}$")
 WORK_WINDOWS = ((9 * 60, 12 * 60), (13 * 60, 18 * 60))
+BEIJING_TZ = timezone(timedelta(hours=8))
 HOLYFW_ROOT_ENV = "HOLYFW_ROOT"
 _INSTALL_TREE_MARKERS = frozenset({"site-packages", "dist-packages"})
 _OPENCODE_RUN_PREFIX = re.compile(r"^(?:opencode(?:\.cmd)?)\s+run\s+", re.IGNORECASE)

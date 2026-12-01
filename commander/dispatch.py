@@ -18,12 +18,12 @@ from typing import Any
 import logging
 
 try:
-    from common import strip_opencode_run_prefix, validate_task_id
+    from common import BEIJING_TZ, strip_opencode_run_prefix, validate_task_id
     from logging_setup import configure_subprocess_logging
     from repository import DailyTaskRepository
     from target_config import load_target_config
 except ImportError:
-    from common import strip_opencode_run_prefix, validate_task_id
+    from common import BEIJING_TZ, strip_opencode_run_prefix, validate_task_id
     from commander.logging_setup import configure_subprocess_logging
     from commander.repository import DailyTaskRepository
     from commander.target_config import load_target_config
@@ -312,7 +312,7 @@ def main() -> int:
     timeout_minutes = args.timeout_minutes if args.timeout_minutes is not None else dispatch_config["timeout_minutes"]
 
     expiry_time = (
-        datetime.now().astimezone() + timedelta(minutes=timeout_minutes)
+        datetime.now(BEIJING_TZ) + timedelta(minutes=timeout_minutes)
     ).isoformat()
 
     task_file = repository.day_path(date_str)

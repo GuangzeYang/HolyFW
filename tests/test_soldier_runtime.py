@@ -14,7 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -55,6 +55,31 @@ class FakeDispatchConnection:
 class SoldierRuntimeTests(unittest.TestCase):
     def tearDown(self) -> None:
         _clear_root_handlers()
+
+    def test_task_deadline_uses_beijing_time_with_same_elapsed_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            before = datetime.now(timezone.utc)
+            claimed = soldier.claim_task_execution(
+                "2026-11-01",
+                "abc12345",
+                "2026-11-01_hr_abc12345",
+                "echo ok",
+                soldier._now_iso(),
+                1020,
+                base_dir=Path(tmp),
+            )
+            try:
+                self.assertEqual(claimed.status, "claimed")
+                record = claimed.record
+                self.assertTrue(record["received_at"].endswith("+08:00"))
+                self.assertTrue(record["updated_at"].endswith("+08:00"))
+                deadline = datetime.fromisoformat(record["execution_deadline"])
+                self.assertEqual(deadline.utcoffset(), timedelta(hours=8))
+                self.assertGreaterEqual(deadline, before + timedelta(seconds=1020))
+                self.assertLessEqual(deadline, datetime.now(timezone.utc) + timedelta(seconds=1020))
+            finally:
+                if claimed.handle is not None:
+                    claimed.handle.close()
 
     def test_configure_uses_dated_file_handler_without_timed_rotation(self) -> None:
         td = tempfile.mkdtemp()

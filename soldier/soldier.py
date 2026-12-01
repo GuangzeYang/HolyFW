@@ -27,7 +27,7 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import IO, Callable, Mapping, Sequence
 
@@ -39,6 +39,7 @@ except ImportError:
     colorlog = None
 
 from common import (
+    BEIJING_TZ,
     HOLYFW_ROOT_ENV,
     clean_old_files,
     locate_holyfw_root,
@@ -156,7 +157,7 @@ def log_task(
 
 
 def _now_iso() -> str:
-    return datetime.now().astimezone().isoformat(timespec="seconds")
+    return datetime.now(BEIJING_TZ).isoformat(timespec="seconds")
 
 
 def _plain_log_formatter() -> logging.Formatter:
@@ -424,7 +425,7 @@ class TaskRecordFile:
     def persist(self) -> None:
         if self._handle is None or self._handle.closed:
             raise OSError(f"Task record file is closed: {self.path}")
-        self.record["updated_at"] = datetime.now(timezone.utc).isoformat()
+        self.record["updated_at"] = datetime.now(BEIJING_TZ).isoformat()
         self._handle.seek(0)
         write_task_markdown(self._handle, self.record)
         self._handle.truncate()
@@ -445,7 +446,7 @@ class TaskRecordFile:
         stdout: str = "",
         stderr: str = "",
     ) -> None:
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(BEIJING_TZ).isoformat()
         self.record["status"] = "completed"
         self.record["completed_at"] = now
         self.record["finished_at"] = finished_at or _now_iso()
@@ -602,10 +603,10 @@ def claim_task_execution(
             "date": date_str,
             "status": "running",
             "received_at": received_at,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(BEIJING_TZ).isoformat(),
             "command": command,
             "execution_deadline": (
-                datetime.now(timezone.utc) + timedelta(seconds=stale_after_seconds)
+                datetime.now(BEIJING_TZ) + timedelta(seconds=stale_after_seconds)
             ).isoformat(),
         }
         owned = TaskRecordFile(path, lock, handle, record)
@@ -718,7 +719,7 @@ def append_task_execution_log(
         "received_at": received_at,
         "started_at": started_at or received_at,
         "finished_at": finished_at or _now_iso(),
-        "completed_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "completed_at": datetime.now(BEIJING_TZ).isoformat(timespec="seconds"),
         "task_id": task_id,
         "task_ref": task_ref,
         "date": date_str,
@@ -766,7 +767,7 @@ def enqueue_pending_report(
     *,
     base_dir: Path | None = None,
 ) -> None:
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(BEIJING_TZ).isoformat()
     record = {
         "commander_host": commander_host,
         "commander_port": commander_port,
@@ -836,7 +837,7 @@ def process_pending_reports_once(base_dir: Path | None = None) -> None:
             attempts += 1
             record["attempts"] = attempts
             record["last_error"] = err
-            record["updated_at"] = datetime.now(timezone.utc).isoformat()
+            record["updated_at"] = datetime.now(BEIJING_TZ).isoformat()
             if attempts >= REPORT_RETRY_LIMIT:
                 failed.append(record)
                 logging.error(
@@ -874,7 +875,7 @@ def replay_failed_reports_once(base_dir: Path | None = None) -> tuple[int, int]:
                 logging.info("Replayed failed report: %s", payload.get("task_ref"))
             else:
                 record["last_error"] = error
-                record["updated_at"] = datetime.now(timezone.utc).isoformat()
+                record["updated_at"] = datetime.now(BEIJING_TZ).isoformat()
                 keep.append(record)
                 logging.error("Failed-report replay still failed for %s: %s", payload.get("task_ref"), error)
         _write_report_queue(path, keep)
