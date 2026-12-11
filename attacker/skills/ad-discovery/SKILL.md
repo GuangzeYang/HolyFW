@@ -475,7 +475,7 @@ Template:
 - Technique id: `discovery.host-identify`
 - ATT&CK: T1018 (Remote System Discovery), T1040 (Network Sniffing - hostname resolution)
 
-Purpose: resolve a host's FQDN and machine account name from its IP (fills fields required by Kerberos/ticket commands and RBCD).
+Purpose: resolve a host's FQDN and machine account name from its IP (fills fields required by Kerberos and ticket commands).
 
 Inputs: a host object with `ip` from `hosts`.
 

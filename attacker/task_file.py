@@ -11,7 +11,7 @@ from common import assign_task_id, existing_task_id, parse_hhmm_to_minute, save_
 from common.schedule_shift import SCHEDULE_SHIFT_KEY
 
 TASK_FIELDS = ("task_id", "task", "planned_time", "started_at", "completed_at")
-RESULT_FIELDS = ("exit_code", "status", "technique_id", "action_signature")
+RESULT_FIELDS = ("exit_code", "status", "technique_id", "action_signature", "failure_reason")
 
 
 def tasks_file_path(data_dir: Path, day: date | None = None) -> Path:

@@ -17,7 +17,7 @@ from common.llm_catalog import enabled_provider, opencode_model_spec
 from common.task_markdown import OPENCODE_RUN_FLAGS, format_opencode_session
 
 from attacker.capture_paths import OUTPUT_DIR_ENV, TASK_ID_ENV, resolve_attacker_skill_root
-from attacker.planner import action_signature, parse_task_action
+from attacker.planner import action_signature, parse_task_action, unsupported_task_technique
 from attacker.task_record import task_record_path, write_attacker_task_record
 
 OPENCODE_PERMISSION_ALLOW: dict[str, object] = {
@@ -120,6 +120,11 @@ def run_opencode(
 ) -> tuple[int, str, str]:
     """Run one OpenCode prompt locally. Returns (exit_code, stdout, stderr)."""
     prompt = strip_opencode_run_prefix(task)
+    unsupported = unsupported_task_technique(prompt)
+    if unsupported is not None:
+        message = f"Unsupported technique: {unsupported}"
+        logger.error("%s", message)
+        return MISSING_EXIT_CODE, message, ""
     logger.info("Starting opencode run --auto; timeout=%ss; prompt=%s", timeout_seconds, preview_text(prompt))
     try:
         argv = build_opencode_argv(prompt)
@@ -184,11 +189,18 @@ def execute_task(
     prompt = strip_opencode_run_prefix(item["task"])
     env = opencode_run_env(task_id=item["task_id"], output_dir=output_dir)
     run = runner if runner is not None else run_opencode
-    item["started_at"] = iso_now(now)
-    if runner is None:
-        packed = run(item["task"], timeout_seconds, env=env)
+    unsupported = unsupported_task_technique(prompt, item.get("technique_id") or "")
+    blocked = unsupported is not None
+    if blocked:
+        item.setdefault("started_at", "")
+        packed = (MISSING_EXIT_CODE, f"Unsupported technique: {unsupported}", "")
+        item["failure_reason"] = packed[1]
     else:
-        packed = run(item["task"], timeout_seconds)
+        item["started_at"] = iso_now(now)
+        if runner is None:
+            packed = run(item["task"], timeout_seconds, env=env)
+        else:
+            packed = run(item["task"], timeout_seconds)
     exit_code, stdout, stderr = unpack_opencode_result(packed)
     item["completed_at"] = iso_now()
     item["exit_code"] = str(exit_code)
@@ -199,9 +211,11 @@ def execute_task(
     else:
         item["status"] = "failed"
     parsed = parse_task_action(item.get("task") or "")
-    if parsed is not None:
+    if parsed is not None and not blocked:
         item["technique_id"] = parsed["technique"]
         item["action_signature"] = action_signature(parsed)
+    elif parsed is not None and not item.get("technique_id"):
+        item["technique_id"] = parsed["technique"]
     logger.info(
         "Finished planned_time=%s task_id=%s exit_code=%s started_at=%s completed_at=%s",
         item.get("planned_time"),
@@ -234,6 +248,6 @@ def execute_task(
         filter_text = filter_path.read_text(encoding="utf-8").strip() if filter_path.is_file() else ""
     except OSError:
         filter_text = ""
-    if not filter_text:
+    if not filter_text and not blocked:
         logger.warning("Missing task display filter %s", filter_path)
     return item

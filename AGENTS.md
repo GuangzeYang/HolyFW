@@ -36,3 +36,5 @@ Use concise English action-oriented commit subjects describing the affected beha
 ## Configuration & Experiment Data
 
 Keep API keys in the environment variable selected by `llm.json`. Restrict live attack runs to authorized lab targets. Keep captures, transcripts, generated task files, caches, and `temp_results/` out of commits. Compare framework success labels with transcript evidence when assessing business completion.
+
+Remove temporary and intermediate files created during development, testing, or analysis before completing the task. Keep source files and regression tests that are part of the intended implementation.

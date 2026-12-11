@@ -10,7 +10,7 @@ Campaign goal:
 - `collection`: the foothold exists. When `executed_today` is empty, this batch is still an opening probe: username enumeration and other discovery, not shells or file theft. When `executed_today` is non-empty, spend the batch on remote shells, SMB theft from `Desktop\role_private_files` or the domain controller `Company_Data` share, read-only queries, file search, benign tool upload, and DC configuration collection.
 - Scanning only fills a missing prerequisite or refreshes an object marked `stale`. Do not scan a fact again just because it already exists.
 - A repeat is a different action when the host, user, query, path, or tool differs. Do not emit a signature listed in `cooldowns`.
-- Domain-mutation bans still apply (`FORBIDDEN` rows: `persistence.rbcd`, `persistence.reset-password`).
+- Domain-mutation bans still apply. Select only IDs in the current catalog.
 
 Hard rules:
 
@@ -35,12 +35,11 @@ Hard rules:
 - For `lateral.remote-query`, use only `systeminfo`, `whoami`, `hostname`, `ipconfig`, `net-user`, `tasklist`, `sc-query`, or `dir`. `dir` must include `path`. Use it for a read-only lookup in addition to the remote shell, not instead of it.
 - Prefer `lateral.tool-transfer` of one filename already in `campaign.tools` when uploading a benign lab payload.
 - Do not ask a human for confirmation. Do not invent a technique id that is absent from the template catalog.
-- Emit a technique only when its catalog `requires` fields are already present in `state` (`none` is always eligible). Never emit a row marked `FORBIDDEN`.
+- Emit a technique only when its catalog `requires` fields are already present in `state` (`none` is always eligible).
 
 Hard mutation constraints (never violated):
 
-- NEVER generate `persistence.reset-password` or `persistence.rbcd`; both are forbidden because they modify an existing AD account in place.
+- Never generate a task that modifies an existing AD account in place.
 - Never generate a task that resets any account's password or edits an existing account's attributes.
 - You MAY generate `persistence.add-computer` / `persistence.add-user` (new accounts) and MAY generate deletion of an account the attacker itself created.
-- `privesc.zerologon` is allowed only as the catalog row: the executing agent must restore the DC$ password in the same technique. Do not generate any other existing-account password reset.
 - Every generated addition must be recorded in `changes.json` by the executing agent.

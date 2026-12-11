@@ -165,7 +165,6 @@ IMPACKET_BASE_SCRIPTS = [
     "dcomexec",
     "smbclient",
     "addcomputer",
-    "rbcd",
     "smbpasswd",
 ]
 

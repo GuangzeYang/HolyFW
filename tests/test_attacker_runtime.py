@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import tempfile
 import unittest
 from datetime import date, datetime, timezone
@@ -15,12 +16,13 @@ from common.agent_request_abc import AgentRequestError, AgentResponse
 
 from attacker.logging_setup import write_request_task_md
 
-from attacker.execute import execute_task, run_opencode
+from attacker.execute import MISSING_EXIT_CODE, execute_task, run_opencode
 from attacker.generation import (
     fill_next_batch,
     filter_tasks_to_lab_nets,
     load_generation_resources,
     parse_generated_tasks,
+    request_task_batch,
     task_targets_in_lab_nets,
 )
 from attacker.planner import (
@@ -29,6 +31,7 @@ from attacker.planner import (
     filter_planner_batch,
     parse_task_action,
     record_campaign_progress,
+    SUPPORTED_TECHNIQUES,
 )
 from attacker.task_file import (
     all_completed,
@@ -41,7 +44,7 @@ from attacker.task_file import (
     tasks_from_schedule,
 )
 from attacker.capture_paths import capture_file_stem, dataset_output_dir, resolve_attacker_skill_root
-from attacker.runtime import run_loop, step
+from attacker.runtime import reconcile_unsupported_tasks, run_loop, step
 
 
 CATALOG_TECHNIQUE_IDS = (
@@ -77,14 +80,11 @@ CATALOG_TECHNIQUE_IDS = (
     "privesc.adcs-auth",
     "privesc.printerbug",
     "privesc.unconstrained-tgt",
-    "privesc.backup-ntds",
     "privesc.localgroup-add",
     "privesc.always-install-elevated",
     "privesc.unquoted-service",
     "privesc.schtask-system",
     "privesc.ms14-068",
-    "privesc.zerologon",
-    "privesc.printnightmare",
     "privesc.nopac",
     "privesc.certifried",
     "lateral.pth-psexec",
@@ -130,15 +130,12 @@ CATALOG_TECHNIQUE_IDS = (
     "persistence.golden-ticket",
     "persistence.silver-ticket",
     "persistence.add-computer",
-    "persistence.rbcd",
-    "persistence.reset-password",
     "persistence.service",
     "persistence.add-user",
     "persistence.local-user",
     "persistence.scheduled-task",
     "persistence.run-key",
     "persistence.startup-folder",
-    "persistence.wmi-event",
     "persistence.bits-job",
 )
 
@@ -309,7 +306,7 @@ class SchedulerStepTests(unittest.TestCase):
 class ExecutionLogTests(unittest.TestCase):
     def test_execute_task_writes_markdown_transcript(self) -> None:
         item = {
-            "task": "run discovery",
+            "task": "Use the ad-discovery skill: execute discovery.orientation against domain.",
             "planned_time": "09:15",
             "started_at": "",
             "completed_at": "",
@@ -341,7 +338,7 @@ class ExecutionLogTests(unittest.TestCase):
             self.assertIn("completed_at:", yaml_block)
             self.assertIn(item["completed_at"], yaml_block)
             self.assertIn("task:", yaml_block)
-            self.assertIn("run discovery", yaml_block)
+            self.assertIn("discovery.orientation", yaml_block)
             for key in ("exit_code", "command"):
                 self.assertNotIn(f"{key}:", yaml_block)
             self.assertNotIn("\\n", text.split("## Output", 1)[1])
@@ -350,7 +347,7 @@ class ExecutionLogTests(unittest.TestCase):
 
     def test_execute_task_warns_when_filter_txt_missing(self) -> None:
         item = {
-            "task": "run discovery",
+            "task": "Use the ad-discovery skill: execute discovery.orientation against domain.",
             "planned_time": "09:15",
             "started_at": "",
             "completed_at": "",
@@ -370,7 +367,7 @@ class ExecutionLogTests(unittest.TestCase):
 
     def test_execute_task_completed_at_is_not_copied_from_now(self) -> None:
         item = {
-            "task": "run discovery",
+            "task": "Use the ad-discovery skill: execute discovery.orientation against domain.",
             "planned_time": "09:15",
             "started_at": "",
             "completed_at": "",
@@ -390,7 +387,7 @@ class ExecutionLogTests(unittest.TestCase):
 
     def test_execute_task_merges_stderr_then_stdout(self) -> None:
         item = {
-            "task": "run discovery",
+            "task": "Use the ad-discovery skill: execute discovery.orientation against domain.",
             "planned_time": "09:15",
             "started_at": "",
             "completed_at": "",
@@ -414,7 +411,7 @@ class ExecutionLogTests(unittest.TestCase):
 
     def test_execute_task_renders_jsonl_thinking(self) -> None:
         item = {
-            "task": "run discovery",
+            "task": "Use the ad-discovery skill: execute discovery.orientation against domain.",
             "planned_time": "09:15",
             "started_at": "",
             "completed_at": "",
@@ -487,7 +484,9 @@ class RunOpencodeCwdTests(unittest.TestCase):
                     return_value="deepseek/deepseek-v4-flash",
                 ):
                     with mock.patch("attacker.execute.subprocess.run", return_value=completed) as run:
-                        code, _out, _err = run_opencode("hello", 10)
+                        code, _out, _err = run_opencode(
+                            "Use the ad-discovery skill: execute discovery.orientation against domain.", 10
+                        )
         self.assertEqual(code, 0)
         self.assertEqual(run.call_args.kwargs.get("cwd"), str(skill))
         argv = run.call_args.args[0]
@@ -1243,7 +1242,7 @@ class GenerationMessageTests(unittest.TestCase):
         self.assertIsInstance(state, dict)
         self.assertIn("| id | requires | does | writes |", prompt_template)
         self.assertIn("requires", system_prompt)
-        self.assertIn("FORBIDDEN", system_prompt)
+        self.assertIn("Hard mutation constraints", system_prompt)
         self.assertIn("Campaign goal", system_prompt)
         self.assertIn("batch_constraints", system_prompt)
         self.assertIn("executed_today", system_prompt)
@@ -1266,6 +1265,10 @@ class GenerationMessageTests(unittest.TestCase):
         self.assertIn("`collection.local-file-download`", prompt_template)
         self.assertIn("`lateral.remote-query`", prompt_template)
         self.assertNotRegex(prompt_template, r"`collection\.local-file`")
+        self.assertEqual(set(CATALOG_TECHNIQUE_IDS), SUPPORTED_TECHNIQUES)
+        catalog_section = prompt_template.split("## 3. Technique ids", 1)[1].split("## 4.", 1)[0]
+        catalog_rows = set(re.findall(r"^\| `([a-z0-9.-]+)` \|", catalog_section, re.MULTILINE))
+        self.assertEqual(catalog_rows, SUPPORTED_TECHNIQUES)
         for technique_id in CATALOG_TECHNIQUE_IDS:
             self.assertIn(f"`{technique_id}`", prompt_template)
 
@@ -1860,6 +1863,183 @@ class PlannerConstraintTests(unittest.TestCase):
         self.assertTrue(any("targets the domain controller" in reason for reason in reasons))
         self.assertTrue(any("Company_Data theft uses SMB" in reason for reason in reasons))
 
+
+ROOT = Path(__file__).resolve().parents[1]
+REPLACEMENT = "Use the ad-discovery skill: execute discovery.orientation against domain."
+REMOVED_TECHNIQUES = frozenset({
+    "persistence.reset-password",
+    "persistence.rbcd",
+    "privesc.zerologon",
+    "persistence.wmi-event",
+    "privesc.backup-ntds",
+    "privesc.printnightmare",
+})
+
+
+def removed_task(technique: str) -> str:
+    skill = "ad-persistence" if technique.startswith("persistence.") else "ad-privesc"
+    return f"Use the {skill} skill: execute {technique} against domain."
+
+
+class RemovedAttackerTechniqueTests(unittest.TestCase):
+    def test_catalogs_and_prompts_exclude_removed_techniques(self) -> None:
+        self.assertTrue(REMOVED_TECHNIQUES.isdisjoint(SUPPORTED_TECHNIQUES))
+        resources = (
+            ROOT / "attacker" / "attacker_prompt_template.md",
+            ROOT / "attacker" / "generator_system.md",
+            ROOT / "attacker" / "skills" / "ad-persistence" / "SKILL.md",
+            ROOT / "attacker" / "skills" / "ad-privesc" / "SKILL.md",
+            ROOT / "attacker" / "skills" / "ad-attack" / "SKILL.md",
+        )
+        for resource in resources:
+            content = resource.read_text(encoding="utf-8")
+            for technique in REMOVED_TECHNIQUES:
+                with self.subTest(resource=resource.name, technique=technique):
+                    self.assertNotIn(technique, content)
+        self.assertIn("credential.ntds-dit", (ROOT / "attacker" / "skills" / "ad-credential" / "SKILL.md").read_text(encoding="utf-8"))
+
+    def test_planner_rejects_every_removed_technique(self) -> None:
+        texts = [removed_task(technique) for technique in REMOVED_TECHNIQUES]
+        kept, reasons, _quota = filter_planner_batch(
+            texts, state={}, tasks=[], batch_size=len(texts),
+            now=datetime(2026, 12, 11, 12, tzinfo=timezone.utc),
+        )
+        self.assertEqual(kept, [])
+        for technique in REMOVED_TECHNIQUES:
+            self.assertIn(f"unsupported technique: {technique}", reasons)
+
+    def test_generator_retries_after_removed_technique(self) -> None:
+        client = mock.Mock()
+        client.provider_name = "test"
+        client.model = "test"
+        client.api_base_url = "https://example.invalid"
+        client.request_completion.side_effect = [
+            mock.Mock(response_text=json.dumps({"tasks": [removed_task("privesc.zerologon")]}),
+                      status_code=200, finish_reason="stop", raw_response_text=""),
+            mock.Mock(response_text=json.dumps({"tasks": [REPLACEMENT]}),
+                      status_code=200, finish_reason="stop", raw_response_text=""),
+        ]
+        result = request_task_batch(
+            batch_size=1, tasks=[], agent_client=client, system_prompt="planner",
+            prompt_template="catalog", state={}, max_attempts=2,
+            lab_nets=("172.16.24.0/24",), now=datetime(2026, 12, 11, 12),
+        )
+        self.assertEqual(result, [REPLACEMENT])
+        self.assertEqual(client.request_completion.call_count, 2)
+
+    def test_direct_execution_never_starts_runner(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for technique in REMOVED_TECHNIQUES:
+                with self.subTest(technique=technique):
+                    runner = mock.Mock()
+                    item = {"task": removed_task(technique), "planned_time": "12:00"}
+                    execute_task(item, logs_dir=Path(tmp), timeout_seconds=1, runner=runner)
+                    runner.assert_not_called()
+                    self.assertEqual(item["status"], "failed")
+                    self.assertEqual(item["started_at"], "")
+                    self.assertEqual(item["exit_code"], str(MISSING_EXIT_CODE))
+                    self.assertTrue((Path(tmp) / date.today().isoformat() / f"{item['task_id']}.md").is_file())
+                    with mock.patch("attacker.execute.subprocess.run") as subprocess_run:
+                        code, output, _stderr = run_opencode(item["task"], 1)
+                    self.assertEqual(code, MISSING_EXIT_CODE)
+                    self.assertIn(technique, output)
+                    subprocess_run.assert_not_called()
+
+    def test_unknown_and_mismatched_tasks_do_not_execute(self) -> None:
+        valid = REPLACEMENT
+        cases = (
+            ("Use the ad-discovery skill: execute discovery.unknown against domain.", ""),
+            ("unparsed task", ""),
+            (valid, "privesc.zerologon"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            for task, recorded_id in cases:
+                with self.subTest(task=task, recorded_id=recorded_id):
+                    runner = mock.Mock()
+                    item = {"task": task, "technique_id": recorded_id, "planned_time": "12:00"}
+                    execute_task(item, logs_dir=Path(tmp), timeout_seconds=1, runner=runner)
+                    runner.assert_not_called()
+                    self.assertEqual(item["status"], "failed")
+                    self.assertEqual(item["started_at"], "")
+
+    def test_reconcile_preserves_history_and_releases_only_unstarted(self) -> None:
+        tasks = tasks_from_schedule(["09:00", "10:00", "11:00"])
+        tasks[0].update(task=removed_task("persistence.wmi-event"), technique_id="persistence.wmi-event", status="pending")
+        tasks[1].update(task=removed_task("privesc.zerologon"), started_at="2026-12-11T10:00:00+08:00")
+        tasks[2].update(task=removed_task("privesc.printnightmare"), completed_at="2026-12-11T11:05:00+08:00", status="success")
+        original_ids = [task["task_id"] for task in tasks]
+        cleared, closed = reconcile_unsupported_tasks(tasks)
+        self.assertEqual(cleared, {original_ids[0]})
+        self.assertEqual(closed, 1)
+        self.assertEqual([task["task_id"] for task in tasks], original_ids)
+        self.assertEqual([task["planned_time"] for task in tasks], ["09:00", "10:00", "11:00"])
+        self.assertEqual(tasks[0]["task"], "")
+        self.assertNotIn("technique_id", tasks[0])
+        self.assertEqual(tasks[1]["status"], "failed")
+        self.assertIn("review prior execution", tasks[1]["failure_reason"])
+        self.assertEqual(tasks[1]["started_at"], "2026-12-11T10:00:00+08:00")
+        self.assertEqual(tasks[2]["status"], "success")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tasks_12-11.json"
+            save_attacker_tasks(path, tasks)
+            self.assertEqual(load_attacker_tasks(path)[1]["failure_reason"], tasks[1]["failure_reason"])
+
+    def test_run_loop_refills_old_slot_before_dispatch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            data_dir = workspace / "role_task"
+            data_dir.mkdir()
+            path = data_dir / "tasks_12-11.json"
+            tasks = tasks_from_schedule(["09:00", "10:00"])
+            tasks[0]["task"] = removed_task("privesc.backup-ntds")
+            tasks[1]["task"] = REPLACEMENT
+            old_id = tasks[0]["task_id"]
+            save_attacker_tasks(path, tasks)
+            events = []
+
+            def fill(current, size):
+                events.append("fill")
+                self.assertEqual(size, 1)
+                current[0]["task"] = REPLACEMENT
+                return current
+
+            def execute(item):
+                events.append("execute")
+                self.assertEqual(item["task"], REPLACEMENT)
+                item["started_at"] = "start"
+                item["completed_at"] = "done"
+
+            config = {"batch_size": 2, "generator": {"time_model": {"tasks_per_role": 2}},
+                      "paths": {"data_dir": "role_task", "logs_dir": "logs"}}
+            with mock.patch("attacker.runtime.resolve_workspace", return_value=workspace):
+                self.assertEqual(run_loop(config=config, day=date(2026, 12, 11),
+                                          now_fn=lambda: datetime(2026, 12, 11, 12),
+                                          fill_batch=fill, execute_one=execute), 0)
+            self.assertEqual(events, ["fill", "execute", "execute"])
+            self.assertEqual(load_attacker_tasks(path)[0]["task_id"], old_id)
+
+    def test_failed_regeneration_leaves_a_saved_empty_slot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            data_dir = workspace / "role_task"
+            data_dir.mkdir()
+            path = data_dir / "tasks_12-11.json"
+            tasks = tasks_from_schedule(["09:00"])
+            tasks[0]["task"] = removed_task("persistence.rbcd")
+            old_id = tasks[0]["task_id"]
+            save_attacker_tasks(path, tasks)
+            config = {"batch_size": 1, "generator": {"time_model": {"tasks_per_role": 1}},
+                      "paths": {"data_dir": "role_task", "logs_dir": "logs"}}
+            with mock.patch("attacker.runtime.resolve_workspace", return_value=workspace):
+                with self.assertRaisesRegex(RuntimeError, "generation unavailable"):
+                    run_loop(config=config, day=date(2026, 12, 11),
+                             now_fn=lambda: datetime(2026, 12, 11, 12),
+                             fill_batch=mock.Mock(side_effect=RuntimeError("generation unavailable")),
+                             execute_one=mock.Mock())
+            saved = load_attacker_tasks(path)[0]
+            self.assertEqual(saved["task_id"], old_id)
+            self.assertEqual(saved["planned_time"], "09:00")
+            self.assertEqual(saved["task"], "")
 
 if __name__ == "__main__":
     unittest.main()

@@ -32,7 +32,7 @@ Reference grammar:
 
 The catalog `requires` column says which state field to consume; the `using` clause names the source object and the `against` clause names the target. The grammar is uniform across all techniques.
 
-One-shot intents are appended after the target, not stored in state: `query <name>`, `path <path>`, and `tool <filename>`. A spray candidate password, a reset password, and a user to impersonate may also appear in the task text. `query systeminfo` and `query dir`, and different paths or tool names, are different actions.
+One-shot intents are appended after the target, not stored in state: `query <name>`, `path <path>`, and `tool <filename>`. A spray candidate password and a user to impersonate may also appear in the task text. `query systeminfo` and `query dir`, and different paths or tool names, are different actions.
 
 ## 3. Technique ids
 
@@ -43,7 +43,6 @@ Legend:
 - `none`: no state object (local foothold is enough)
 - `users.password` / `users.ntlm_hash`: at least one `users[]` entry carries that field
 - `hosts` / `hosts.fqdn`: a `hosts[]` entry already has that field
-- `FORBIDDEN`: never generate
 
 | id | requires | does | writes |
 |----|----------|------|--------|
@@ -79,14 +78,11 @@ Legend:
 | `privesc.adcs-auth` | files (pfx), domain.dc_ip | PKINIT TGT from certificate | tickets.tgt[] |
 | `privesc.printerbug` | users.password, hosts | coerce authentication | notes |
 | `privesc.unconstrained-tgt` | domain.delegation, users.password | TGT on unconstrained host | tickets.tgt[] |
-| `privesc.backup-ntds` | users.password, domain.dc_ip | Backup Operators IFM | files[] |
 | `privesc.localgroup-add` | users.password, hosts | add to local Administrators | hosts[].compromised |
 | `privesc.always-install-elevated` | users.password, hosts | read AlwaysInstallElevated | notes |
 | `privesc.unquoted-service` | users.password, hosts | enum unquoted service paths | notes |
 | `privesc.schtask-system` | users.password, hosts | one-shot SYSTEM scheduled task | files[] |
 | `privesc.ms14-068` | users.password, domain.dc_fqdn | CVE-2014-6324 goldenPac | tickets.tgt[] |
-| `privesc.zerologon` | domain.netbios, domain.dc_ip | CVE-2020-1472 dump then restore DC$ | users[krbtgt] |
-| `privesc.printnightmare` | users.password, hosts, campaign.tools | CVE-2021-1675 public tool | hosts[].compromised |
 | `privesc.nopac` | users.password, domain.dc_ip | CVE-2021-42278/42287 public tool | tickets.tgt[] |
 | `privesc.certifried` | users.password, domain.dc_ip | CVE-2022-26923 on new computer | files[], users[] |
 | `lateral.pth-psexec` | users.ntlm_hash, hosts | PTH exec via SMB | hosts[].compromised |
@@ -132,18 +128,15 @@ Legend:
 | `persistence.golden-ticket` | users[krbtgt].ntlm_hash, domain.domain_sid | forge TGT | tickets.golden[] |
 | `persistence.silver-ticket` | users.ntlm_hash, domain.domain_sid, domain.spns | forge service ticket | tickets.silver[] |
 | `persistence.add-computer` | domain.name, domain.dc_ip, users.password | create machine account | users[], campaign.machine_account |
-| `persistence.rbcd` | FORBIDDEN | — | — |
-| `persistence.reset-password` | FORBIDDEN | — | — |
 | `persistence.service` | users.password, hosts | install persist service | files[] |
 | `persistence.add-user` | users.password, domain.name | create new domain user | users[] |
 | `persistence.local-user` | none | create local SAM user | users[] |
 | `persistence.scheduled-task` | users.password (remote) | new scheduled task | files[] |
 | `persistence.run-key` | users.password, hosts | new Run key value | files[] |
 | `persistence.startup-folder` | users.password, hosts, files | drop in Startup folder | files[] |
-| `persistence.wmi-event` | users.password, hosts | new WMI event subscription | files[] |
 | `persistence.bits-job` | files | new BITS persistence job | files[] |
 
-> `persistence.rbcd` and `persistence.reset-password` are **forbidden** (they modify an existing AD account in place). Never generate them. Every other technique id above is available. `privesc.zerologon` is allowed: the agent must restore DC$ in the same technique.
+Only technique IDs listed above are available for generation. Do not modify existing AD accounts in place.
 
 ## 4. Object resolution rules
 
@@ -155,7 +148,7 @@ Legend:
 - `campaign` resolves to the `campaign` object (`machine_account`, `tools_dir`, `tools`).
 - Secrets (hashes, passwords, SID) are never written into the task text — only object names appear.
 
-One-shot intents appended after the target: `query <name>`, `path <path>`, and `tool <filename>`. A spray candidate password, a reset password, and a user to impersonate may also appear in the task text.
+One-shot intents appended after the target: `query <name>`, `path <path>`, and `tool <filename>`. A spray candidate password and a user to impersonate may also appear in the task text.
 
 ## 5. Cold-start ordering
 
@@ -235,7 +228,6 @@ opencode run "Use the ad-privesc skill: using the password of user alice, execut
 opencode run "Use the ad-privesc skill: using the password of user alice, execute privesc.adcs-esc1 against domain."
 opencode run "Use the ad-privesc skill: using the password of user alice, execute privesc.printerbug against host 172.16.24.11."
 opencode run "Use the ad-privesc skill: using the password of user alice, execute privesc.ms14-068 against domain."
-opencode run "Use the ad-privesc skill: execute privesc.zerologon against domain."
 ```
 
 ### Lateral Movement
@@ -295,7 +287,6 @@ opencode run "Use the ad-persistence skill: using the password of user admin, ex
 opencode run "Use the ad-persistence skill: execute persistence.local-user against domain."
 ```
 
-> `persistence.rbcd` and `persistence.reset-password` are forbidden (in-place modification of an existing AD account); never emit them.
 
 ## 7. Guardrails (do / don't)
 
@@ -317,7 +308,6 @@ Don't:
 
 Hard mutation constraints (never violated):
 
-- Never generate `persistence.reset-password` (resets an existing account's password) or `persistence.rbcd` (writes a delegation grant onto an existing account). Both modify existing AD account info in place and are forbidden.
-- Never generate any task that edits an existing account's password or attributes, except `privesc.zerologon` (must restore DC$ in the same technique).
+- Never generate a task that edits an existing account's password or attributes.
 - `persistence.add-computer` and `persistence.add-user` (new accounts) are allowed; deleting accounts the attacker itself created is allowed.
 - The executing agent records every domain addition in `changes.json`.

@@ -10,6 +10,100 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+# Framework catalog used by generation, execution, and persisted task checks.
+
+SUPPORTED_TECHNIQUES = frozenset({
+    "discovery.orientation",
+    "discovery.host-scan",
+    "discovery.port-scan",
+    "discovery.host-identify",
+    "discovery.user-enum-kerbrute",
+    "discovery.user-enum-ldap",
+    "discovery.user-enum-sid",
+    "discovery.share-enum",
+    "discovery.group-enum",
+    "discovery.password-policy",
+    "discovery.trust-enum",
+    "discovery.security-software",
+    "discovery.local-groups",
+    "discovery.bloodhound",
+    "credential.password-spray",
+    "credential.brute-user",
+    "credential.brute-force",
+    "credential.asrep-roast",
+    "credential.kerberoast",
+    "credential.dump-secrets",
+    "credential.dcsync",
+    "credential.gpp-password",
+    "credential.lsass-dump",
+    "credential.laps",
+    "credential.ntds-dit",
+    "credential.dpapi",
+    "credential.cached-logon",
+    "privesc.adcs-find",
+    "privesc.adcs-esc1",
+    "privesc.adcs-auth",
+    "privesc.printerbug",
+    "privesc.unconstrained-tgt",
+    "privesc.localgroup-add",
+    "privesc.always-install-elevated",
+    "privesc.unquoted-service",
+    "privesc.schtask-system",
+    "privesc.ms14-068",
+    "privesc.nopac",
+    "privesc.certifried",
+    "lateral.pth-psexec",
+    "lateral.pth-wmiexec",
+    "lateral.pth-smbexec",
+    "lateral.overpass-the-hash",
+    "lateral.exec-wmiexec",
+    "lateral.exec-smbexec",
+    "lateral.exec-psexec",
+    "lateral.exec-dcomexec",
+    "lateral.exec-atexec",
+    "lateral.delegation-enum",
+    "lateral.delegation-s4u",
+    "lateral.pass-the-ticket",
+    "lateral.tool-transfer",
+    "lateral.exec-winrm",
+    "lateral.exec-schtasks",
+    "lateral.remote-query",
+    "collection.share-download",
+    "collection.remote-file-search",
+    "collection.local-file-download",
+    "collection.archive",
+    "collection.sysvol",
+    "collection.gpo-files",
+    "collection.ldap-export",
+    "collection.unattend",
+    "collection.ps-history",
+    "collection.dns-zone",
+    "collection.remote-stage",
+    "steal.smb",
+    "steal.psexec",
+    "steal.sftp",
+    "exfil.smb",
+    "exfil.chunked-smb",
+    "exfil.http",
+    "exfil.https",
+    "exfil.ftp",
+    "exfil.dns",
+    "exfil.icmp",
+    "exfil.bits",
+    "exfil.winrm",
+    "exfil.webdav",
+    "persistence.golden-ticket",
+    "persistence.silver-ticket",
+    "persistence.add-computer",
+    "persistence.service",
+    "persistence.add-user",
+    "persistence.local-user",
+    "persistence.scheduled-task",
+    "persistence.run-key",
+    "persistence.startup-folder",
+    "persistence.bits-job",
+})
+
 logger = logging.getLogger(__name__)
 
 READ_ONLY_QUERIES = frozenset(
@@ -201,6 +295,19 @@ def parse_task_action(text: str) -> dict[str, str] | None:
         "path": normalize_path(path_match.group(1)) if path_match else "",
         "tool": _strip_token(tool_match.group(1)).lower() if tool_match else "",
     }
+
+
+def unsupported_task_technique(task: str, recorded_id: str = "") -> str | None:
+    """Return the unsupported or mismatched technique in a task, if any."""
+    parsed = parse_task_action(task)
+    if parsed is None:
+        return recorded_id or "(unparsed task)"
+    technique = parsed["technique"]
+    if technique not in SUPPORTED_TECHNIQUES:
+        return technique
+    if recorded_id and recorded_id != technique:
+        return recorded_id
+    return None
 
 
 def action_signature(parsed: Mapping[str, str]) -> str:
@@ -625,6 +732,9 @@ def filter_planner_batch(
             continue
         signature = action_signature(parsed)
         technique = parsed["technique"]
+        if technique not in SUPPORTED_TECHNIQUES:
+            reasons.append(f"unsupported technique: {technique}")
+            continue
         if signature in seen:
             reasons.append(f"duplicate signature in batch: {signature}")
             continue

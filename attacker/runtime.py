@@ -23,7 +23,7 @@ from common.schedule_shift import (
     validate_base_time,
 )
 
-from attacker.execute import execute_task
+from attacker.execute import MISSING_EXIT_CODE, execute_task, iso_now
 from attacker.extract_pcap import lab_nets_from_config
 from attacker.generation import (
     DEFAULT_BATCH_SIZE,
@@ -31,7 +31,7 @@ from attacker.generation import (
     load_generation_resources,
     resolve_state_json_path,
 )
-from attacker.planner import record_campaign_progress_file
+from attacker.planner import record_campaign_progress_file, unsupported_task_technique
 from attacker.logging_setup import reattach_attacker_dated_file_handler
 from attacker.task_file import (
     all_completed,
@@ -242,6 +242,38 @@ def ensure_task_file(
     return tasks, stamp
 
 
+def reconcile_unsupported_tasks(tasks: list[dict[str, str]]) -> tuple[set[str], int]:
+    """Release unstarted unsupported tasks and close interrupted ones for review."""
+    cleared_ids: set[str] = set()
+    closed_count = 0
+    for item in tasks:
+        if item.get("completed_at"):
+            continue
+        if not item.get("task"):
+            continue
+        technique = unsupported_task_technique(
+            item["task"], item.get("technique_id") or ""
+        )
+        if technique is None:
+            continue
+        if item.get("started_at"):
+            item["completed_at"] = iso_now()
+            item["status"] = "failed"
+            item["exit_code"] = str(MISSING_EXIT_CODE)
+            item["failure_reason"] = f"Unsupported technique; review prior execution: {technique}"
+            logger.warning("Closed interrupted unsupported task_id=%s technique=%s", item.get("task_id"), technique)
+            closed_count += 1
+            continue
+        cleared_ids.add(item["task_id"])
+        item["task"] = ""
+        item["started_at"] = ""
+        item["completed_at"] = ""
+        for field in ("exit_code", "status", "technique_id", "action_signature", "failure_reason"):
+            item.pop(field, None)
+        logger.info("Released unsupported task_id=%s technique=%s", item["task_id"], technique)
+    return cleared_ids, closed_count
+
+
 def resolve_run_day(
     data_dir: Path,
     *,
@@ -378,6 +410,7 @@ def run_loop(
     active_day: date | None = None
     tasks: list[dict[str, str]] = []
     shift_stamp: dict[str, Any] | None = None
+    refill_ids: set[str] = set()
     last_wait_key: str | None = None
 
     while True:
@@ -401,6 +434,9 @@ def run_loop(
                 base_time=resolved_base_time,
                 seed=seed,
             )
+            refill_ids, closed_count = reconcile_unsupported_tasks(tasks)
+            if refill_ids or closed_count:
+                save_attacker_tasks(task_path, tasks, shift=shift_stamp)
 
         def _fill(current: list[dict[str, str]], size: int) -> list[dict[str, str]]:
             nonlocal client, system_prompt, prompt_template, state
@@ -459,6 +495,11 @@ def run_loop(
             logger.info("Saved execution state for planned_time=%s", item.get("planned_time"))
 
         try:
+            while any(item["task_id"] in refill_ids and not item.get("task") for item in tasks):
+                before = len(empty_slot_indices(tasks))
+                _fill(tasks, min(batch_size, before))
+                if len(empty_slot_indices(tasks)) >= before:
+                    raise RuntimeError("Regeneration did not fill an unsupported technique slot")
             action = step(
                 tasks,
                 now=clock(),
