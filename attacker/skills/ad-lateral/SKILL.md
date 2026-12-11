@@ -1,17 +1,19 @@
 ---
 name: ad-lateral
-description: Lateral-movement Active Directory skill for an attacker agent on a domain-joined Windows host. Covers pass-the-hash, remote shells, one read-only remote query, delegation, pass-the-ticket, WinRM, and scheduled tasks. Load this skill when the task names ad-lateral. Scripts and state.json live in the shared ad-attack skill. Every task must write a display-filter-only {task_id}.txt via write_filter.py.
+description: Lateral Movement Active Directory skill for an attacker agent on a domain-joined Windows host. Covers pass-the-hash, remote shells, one read-only remote query, delegation, pass-the-ticket, WinRM, and scheduled tasks. Load this skill when the task names ad-lateral. Scripts and state.json live in the shared ad-attack skill. Every task must write a display-filter-only {task_id}.txt via write_filter.py.
 ---
 
-# AD Lateral Movement Skill
+# Lateral Movement
 
 Load this skill **only** when the dispatched task names `ad-lateral`. Do not load other phase catalogs.
+
+**Category:** Lateral Movement. Uses existing credentials or tickets to access or execute on another host.
 
 **Shared runtime.** `cd` to `~/.config/opencode/skills/ad-attack` (or the packaged `attacker/skills/ad-attack`) before any `python scripts/...` call. Follow the Mandatory Execution Protocol in the `ad-attack` skill, including Step 5 (write `{task_id}.txt`).
 
 **Traffic filter contract.** Time-window slicing is a later extract step. This skill writes **only** a Wireshark display filter — never a tshark command, never `frame.time_epoch`. Copy the technique Template and replace angle brackets only. The shapes in ad-attack Step 5 are: one address pair; a domain-controller clause joined with `||` to a target clause; or one subnet sweep. Do not list every scanned host. Do not put three `ip.addr` tests in one `&&` group. Host-local techniques with no packets use `frame.number == 0`.
 
-# Phase 3: Lateral Movement
+## Phase 3: Lateral Movement
 
 ## 3.1 Pass-the-Hash (PsExec)
 
@@ -498,7 +500,7 @@ Template:
 - Technique id: `lateral.exec-schtasks`
 - ATT&CK: T1053.005 (Scheduled Task/Job: Scheduled Task)
 
-Purpose: create and run a scheduled task on a target to execute a command with plaintext credentials.
+Purpose: create and run a scheduled task on a target to execute a command with plaintext credentials. This is remote execution, not persistence; the technique deletes the task at the end.
 
 Inputs: a user object with `password` from `users`, the target host, and the command to run.
 

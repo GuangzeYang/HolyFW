@@ -92,16 +92,6 @@ SUPPORTED_TECHNIQUES = frozenset({
     "exfil.bits",
     "exfil.winrm",
     "exfil.webdav",
-    "persistence.golden-ticket",
-    "persistence.silver-ticket",
-    "persistence.add-computer",
-    "persistence.service",
-    "persistence.add-user",
-    "persistence.local-user",
-    "persistence.scheduled-task",
-    "persistence.run-key",
-    "persistence.startup-folder",
-    "persistence.bits-job",
 })
 
 logger = logging.getLogger(__name__)

@@ -1,17 +1,19 @@
 ---
 name: ad-credential
-description: Credential-access Active Directory skill for an attacker agent on a domain-joined Windows host. Covers password spray/brute, AS-REP and Kerberoasting, secretsdump/DCSync, GPP, LSASS dump, LAPS, NTDS.dit IFM, DPAPI, and cached logons. Load this skill when the task names ad-credential. Scripts and state.json live in the shared ad-attack skill. Every task must write a display-filter-only {task_id}.txt via write_filter.py.
+description: Credential Access Active Directory skill for an attacker agent on a domain-joined Windows host. Covers password spray/brute, AS-REP and Kerberoasting, secretsdump/DCSync, GPP, LSASS dump, LAPS, NTDS.dit IFM, DPAPI, and cached logons. Load this skill when the task names ad-credential. Scripts and state.json live in the shared ad-attack skill. Every task must write a display-filter-only {task_id}.txt via write_filter.py.
 ---
 
-# AD Credential Access Skill
+# Credential Access
 
 Load this skill **only** when the dispatched task names `ad-credential`. Do not load other phase catalogs.
+
+**Category:** Credential Access. Obtains, derives, or decrypts authentication material, including credential-bearing files collected by `collection.unattend` and `collection.ps-history`.
 
 **Shared runtime.** `cd` to `~/.config/opencode/skills/ad-attack` (or the packaged `attacker/skills/ad-attack`) before any `python scripts/...` call. Follow the Mandatory Execution Protocol in the `ad-attack` skill, including Step 5 (write `{task_id}.txt`).
 
 **Traffic filter contract.** Time-window slicing is a later extract step. This skill writes **only** a Wireshark display filter — never a tshark command, never `frame.time_epoch`. Copy the technique Template and replace angle brackets only. The shapes in ad-attack Step 5 are: one address pair; a domain-controller clause joined with `||` to a target clause; or one subnet sweep. Do not list every scanned host. Do not put three `ip.addr` tests in one `&&` group. Host-local techniques with no packets use `frame.number == 0`.
 
-# Phase 2: Credential Access
+## Phase 2: Credential Access
 
 ## 2.1 Password Spraying
 
@@ -236,7 +238,7 @@ Template:
 - Technique id: `credential.dcsync`
 - ATT&CK: T1003.006 (OS Credential Dumping: DCSync)
 
-Purpose: replicate directory secrets, including the `krbtgt` hash (required for golden tickets).
+Purpose: replicate directory secrets, including the `krbtgt` hash (domain-wide credential material; this catalog does not provide a ticket-forging technique).
 
 Inputs: an admin user object with `password`/`ntlm_hash` from `users`.
 

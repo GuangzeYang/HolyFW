@@ -127,16 +127,6 @@ CATALOG_TECHNIQUE_IDS = (
     "exfil.bits",
     "exfil.winrm",
     "exfil.webdav",
-    "persistence.golden-ticket",
-    "persistence.silver-ticket",
-    "persistence.add-computer",
-    "persistence.service",
-    "persistence.add-user",
-    "persistence.local-user",
-    "persistence.scheduled-task",
-    "persistence.run-key",
-    "persistence.startup-folder",
-    "persistence.bits-job",
 )
 
 
@@ -1873,6 +1863,16 @@ REMOVED_TECHNIQUES = frozenset({
     "persistence.wmi-event",
     "privesc.backup-ntds",
     "privesc.printnightmare",
+    "persistence.golden-ticket",
+    "persistence.silver-ticket",
+    "persistence.add-computer",
+    "persistence.service",
+    "persistence.add-user",
+    "persistence.local-user",
+    "persistence.scheduled-task",
+    "persistence.run-key",
+    "persistence.startup-folder",
+    "persistence.bits-job",
 })
 
 
@@ -1887,7 +1887,6 @@ class RemovedAttackerTechniqueTests(unittest.TestCase):
         resources = (
             ROOT / "attacker" / "attacker_prompt_template.md",
             ROOT / "attacker" / "generator_system.md",
-            ROOT / "attacker" / "skills" / "ad-persistence" / "SKILL.md",
             ROOT / "attacker" / "skills" / "ad-privesc" / "SKILL.md",
             ROOT / "attacker" / "skills" / "ad-attack" / "SKILL.md",
         )
@@ -1897,6 +1896,7 @@ class RemovedAttackerTechniqueTests(unittest.TestCase):
                 with self.subTest(resource=resource.name, technique=technique):
                     self.assertNotIn(technique, content)
         self.assertIn("credential.ntds-dit", (ROOT / "attacker" / "skills" / "ad-credential" / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertFalse((ROOT / "attacker" / "skills" / "ad-persistence" / "SKILL.md").exists())
 
     def test_planner_rejects_every_removed_technique(self) -> None:
         texts = [removed_task(technique) for technique in REMOVED_TECHNIQUES]

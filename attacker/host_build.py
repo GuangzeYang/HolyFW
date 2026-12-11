@@ -33,11 +33,17 @@ def run_build(*, run_test: bool = False) -> int:
             raise FileNotFoundError(f"Attacker AGENTS.md not found: {ATTACKER_AGENTS_MD}")
         if not ATTACKER_OPENCODE_JSON.is_file():
             raise FileNotFoundError(f"Attacker opencode.json not found: {ATTACKER_OPENCODE_JSON}")
+        skill_root = opencode_skill_dir()
         installed = copy_skills(
             ATTACKER_SKILLS_DIR,
-            opencode_skill_dir(),
-            preserve_runtime=False,
+            skill_root,
+            preserve_runtime=True,
         )
+        retired_skill = skill_root / "ad-persistence"
+        if retired_skill.exists() or retired_skill.is_symlink():
+            if retired_skill.resolve().parent != skill_root.resolve():
+                raise RuntimeError(f"Refusing to remove skill outside {skill_root}: {retired_skill}")
+            _remove_path(retired_skill)
         legacy = opencode_legacy_skill_dir()
         if legacy.is_dir():
             _remove_path(legacy)

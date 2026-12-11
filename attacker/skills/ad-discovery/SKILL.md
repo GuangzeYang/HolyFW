@@ -1,11 +1,13 @@
 ---
 name: ad-discovery
-description: Discovery-phase Active Directory skill for an attacker agent on a domain-joined Windows host. Covers orientation and discovery techniques (host/port scan, user/group/share enum, BloodHound) using nmap, kerbrute, and impacket. Load this skill when the task names ad-discovery. Scripts and state.json live in the shared ad-attack skill. Every task must write a display-filter-only {task_id}.txt via write_filter.py.
+description: Discovery (information gathering) Active Directory skill for an attacker agent on a domain-joined Windows host. Covers orientation and discovery techniques (host/port scan, user/group/share enum, BloodHound) using nmap, kerbrute, and impacket. Load this skill when the task names ad-discovery. Scripts and state.json live in the shared ad-attack skill. Every task must write a display-filter-only {task_id}.txt via write_filter.py.
 ---
 
-# AD Discovery Skill
+# Discovery
 
 Load this skill **only** when the dispatched task names `ad-discovery`. Do not load other phase catalogs.
+
+**Category:** Discovery (information gathering). Collects the facts used to plan later actions. Section numbers and phase labels are document labels, not a required attack sequence.
 
 **Shared runtime.** `cd` to `~/.config/opencode/skills/ad-attack` (or the packaged `attacker/skills/ad-attack`) before any `python scripts/...` call. Follow the Mandatory Execution Protocol in the `ad-attack` skill, including Step 5 (write `{task_id}.txt`).
 
@@ -130,7 +132,7 @@ frame.number == 0
 ```
 
 
-# Phase 1: Discovery
+## Phase 1: Discovery
 
 ## 1.1 Host Discovery (IP Scan)
 - Technique id: `discovery.host-scan`

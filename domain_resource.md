@@ -50,7 +50,7 @@ We use agents to define a set of roles, with each role assigned to a separate ho
 3. `smb-access`: Supports uploading files, viewing shared-folder contents, copying files locally, and handling insufficient-access situations.
 4. `ftp-use`: Logs in to the company FTPS server and supports listing, uploading, downloading, appending, copying, moving, renaming, and deleting files, plus creating or deleting directories.
 5. `odoo-use`: Logs in to the web-based Odoo office automation system through a browser and supports personnel management.
-6. `penetration-test`: Used only by the Victim role. Runs one authorized adversary-emulation phase (recon, execution, credential access, privilege escalation, lateral movement, persistence, C2 simulation, synthetic exfiltration, or cleanup) against explicitly approved lab assets.
+6. `penetration-test`: Used only by the Victim role. Runs one authorized adversary-emulation phase (recon, execution, credential access, privilege escalation, lateral movement, C2 simulation, synthetic exfiltration, or cleanup) against explicitly approved lab assets.
 
 # Working Hours
 

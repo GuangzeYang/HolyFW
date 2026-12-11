@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -218,18 +219,20 @@ class AttackerCliRouteTests(unittest.TestCase):
     def test_attacker_build_installs_from_package_dir(self) -> None:
         from attacker.host_build import run_build
 
-        with (
-            mock.patch("attacker.host_build.copy_skills", return_value=["ad-attack"]) as copy,
-            mock.patch("attacker.host_build.write_host_opencode_configs") as write_cfg,
-            mock.patch("attacker.host_build.install_agents_md") as agents,
-            mock.patch("attacker.host_build.clear_opencode_cache", return_value=False),
-            mock.patch("attacker.host_build.opencode_legacy_skill_dir") as legacy,
-        ):
-            legacy.return_value.is_dir.return_value = False
-            self.assertEqual(run_build(), 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                mock.patch("attacker.host_build.copy_skills", return_value=["ad-attack"]) as copy,
+                mock.patch("attacker.host_build.opencode_skill_dir", return_value=Path(tmp)),
+                mock.patch("attacker.host_build.write_host_opencode_configs") as write_cfg,
+                mock.patch("attacker.host_build.install_agents_md") as agents,
+                mock.patch("attacker.host_build.clear_opencode_cache", return_value=False),
+                mock.patch("attacker.host_build.opencode_legacy_skill_dir") as legacy,
+            ):
+                legacy.return_value.is_dir.return_value = False
+                self.assertEqual(run_build(), 0)
         copy.assert_called_once()
         self.assertEqual(copy.call_args.args[0].name, "skills")
-        self.assertEqual(copy.call_args.kwargs.get("preserve_runtime"), False)
+        self.assertEqual(copy.call_args.kwargs.get("preserve_runtime"), True)
         write_cfg.assert_called_once()
         self.assertEqual(write_cfg.call_args.args[0].name, "opencode.json")
         self.assertEqual(write_cfg.call_args.kwargs["keys"], ("permission",))
@@ -253,7 +256,7 @@ class BundledAssetTests(unittest.TestCase):
         self.assertTrue((REPO_ROOT / "attacker" / "skills" / "ad-privesc" / "SKILL.md").is_file())
         self.assertTrue((REPO_ROOT / "attacker" / "skills" / "ad-steal" / "SKILL.md").is_file())
         self.assertTrue((REPO_ROOT / "attacker" / "skills" / "ad-exfil" / "SKILL.md").is_file())
-        self.assertTrue((REPO_ROOT / "attacker" / "skills" / "ad-persistence" / "SKILL.md").is_file())
+        self.assertFalse((REPO_ROOT / "attacker" / "skills" / "ad-persistence" / "SKILL.md").exists())
         self.assertTrue((REPO_ROOT / "attacker" / "skills" / "PROMPT_TEMPLATES.md").is_file())
         self.assertTrue((REPO_ROOT / "attacker" / "AGENTS.md").is_file())
         self.assertTrue(opencode_config_path().is_file())

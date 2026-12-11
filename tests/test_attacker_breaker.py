@@ -162,7 +162,7 @@ class PackagedSkillBaselineTests(unittest.TestCase):
         self.assertNotIn("ndrtest", blob)
         self.assertFalse(list(PACKAGED_SKILL_ROOT.glob("*.ccache")))
 
-    def test_run_build_overwrites_dirty_installed_state(self) -> None:
+    def test_run_build_preserves_installed_state_and_changes(self) -> None:
         from attacker.host_build import run_build
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -179,6 +179,12 @@ class PackagedSkillBaselineTests(unittest.TestCase):
             )
             leftover = dest / "ticket.ccache"
             leftover.write_bytes(b"stale-ticket")
+            retired_skill = dest_root / "ad-persistence"
+            retired_skill.mkdir()
+            (retired_skill / "SKILL.md").write_text("# retired\n", encoding="utf-8")
+            unrelated_skill = dest_root / "custom-skill"
+            unrelated_skill.mkdir()
+            (unrelated_skill / "SKILL.md").write_text("# custom\n", encoding="utf-8")
 
             with (
                 mock.patch("attacker.host_build.opencode_skill_dir", return_value=dest_root),
@@ -192,15 +198,12 @@ class PackagedSkillBaselineTests(unittest.TestCase):
 
             state = json.loads((dest / "state.json").read_text(encoding="utf-8"))
             changes = json.loads((dest / "changes.json").read_text(encoding="utf-8"))
-            pack_state = json.loads((PACKAGED_SKILL_ROOT / "state.json").read_text(encoding="utf-8"))
-            pack_changes = json.loads((PACKAGED_SKILL_ROOT / "changes.json").read_text(encoding="utf-8"))
-            self.assertEqual(state, pack_state)
-            self.assertEqual(changes, pack_changes)
-            self.assertEqual(state["domain"]["name"], "")
-            self.assertEqual(state["users"], [])
-            self.assertNotIn("ndrtest", json.dumps(state))
+            self.assertEqual(state["domain"]["name"], "ndrtest.local")
+            self.assertEqual(changes["changes"][0]["summary"], "old")
             self.assertFalse(leftover.exists())
             self.assertFalse(list(dest.glob("*.ccache")))
+            self.assertFalse(retired_skill.exists())
+            self.assertTrue((unrelated_skill / "SKILL.md").is_file())
 
 
 if __name__ == "__main__":

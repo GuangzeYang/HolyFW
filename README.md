@@ -92,15 +92,14 @@ HolyFramework/
 │   ├── opencode.json                      # Attacker permission only (no MCP, no custom LLM providers)
 │   ├── generator_system.md                # Task-generation system prompt
 │   ├── attacker_prompt_template.md        # Task-string grammar for the generator
-│   ├── skills/ad-attack/                  # Shared attacker runtime (state, scripts)
-│   ├── skills/ad-discovery/               # Discovery-phase OpenCode skill
-│   ├── skills/ad-credential/              # Credential-access OpenCode skill
-│   ├── skills/ad-privesc/                 # Privilege-escalation OpenCode skill
-│   ├── skills/ad-lateral/                 # Lateral-movement OpenCode skill
-│   ├── skills/ad-collection/              # Collection-phase OpenCode skill
-│   ├── skills/ad-steal/                   # File-theft OpenCode skill (SMB primary)
-│   ├── skills/ad-exfil/                   # Exfiltration-phase OpenCode skill
-│   ├── skills/ad-persistence/             # Persistence-phase OpenCode skill
+│   ├── skills/ad-attack/                  # Shared attacker runtime (state, scripts; not a category)
+│   ├── skills/ad-discovery/               # [Discovery] OpenCode skill
+│   ├── skills/ad-credential/              # [Credential Access] OpenCode skill
+│   ├── skills/ad-privesc/                 # [Privilege Escalation] OpenCode skill
+│   ├── skills/ad-lateral/                 # [Lateral Movement] OpenCode skill
+│   ├── skills/ad-collection/              # [Information Theft - Collection] OpenCode skill
+│   ├── skills/ad-steal/                   # [Information Theft - File Theft] OpenCode skill (SMB primary)
+│   ├── skills/ad-exfil/                   # [Information Theft - Exfiltration] OpenCode skill
 │   ├── config.json                        # Time model, batch size, and model settings
 │   ├── role_task/                         # Daily attacker task lists
 │   └── logs/                              # Scheduler log plus dated dataset folders
@@ -133,6 +132,10 @@ HolyFramework/
 ### Attacker
 
 `attacker` is a standalone scheduler on the attacker host. It uses the same NHPP time-node model as office roles, writes a day's task list, asks the model for at most five task strings at a time, and runs due tasks locally with `opencode run --auto`. It does not go through commander dispatch. Install skills first with `attacker build`. Scheduler progress is written to the console and to `attacker/logs/attacker_YYYY-MM-DD.log`.
+
+Attacker techniques are grouped into five categories: **Discovery**, **Credential Access**, **Lateral Movement**, **Privilege Escalation**, and **Information Theft**. Information Theft covers the `ad-collection`, `ad-steal`, and `ad-exfil` sub-stages. Persistence is not a category; the persistence techniques were retired.
+
+Boundary exceptions: `collection.unattend` and `collection.ps-history` are credential-bearing and are reported under Credential Access; `steal.psexec` is file acquisition, not lateral movement; `privesc.schtask-system`, `lateral.exec-schtasks`, and `exfil.bits` are execution or transfer mechanisms, not persistence. The scheduler stage `campaign.stage == "collection"` is a campaign lifecycle stage, not the Information Theft category.
 
 Each attacker task object has:
 
@@ -280,7 +283,7 @@ Roles: `hr`, `accountancy`, `manager`, `programmer`, `victim`.
 
 #### Install OpenCode skills on an attacker host
 
-Copies skills from `attacker/skills/` into `~/.config/opencode/skills/` and overwrites the installed `ad-attack` runtime plus phase skills (`ad-discovery`, `ad-credential`, `ad-privesc`, `ad-lateral`, `ad-collection`, `ad-steal`, `ad-exfil`, `ad-persistence`) from that template (including empty `state.json` / `changes.json` in `ad-attack`). Writes `~/.config/opencode/opencode.json` from `attacker/opencode.json` (permission only; no MCP and no custom LLM `provider` block), and writes `~/.config/opencode/AGENTS.md` from `attacker/AGENTS.md`. Stops leftover `opencode.exe` and deletes the same OpenCode runtime cache/data/`auth.json` paths as `soldier build`. Does not install Playwright. Run once on the attacker host:
+Copies skills from `attacker/skills/` into `~/.config/opencode/skills/` and overwrites the installed `ad-attack` runtime plus phase skills (`ad-discovery`, `ad-credential`, `ad-privesc`, `ad-lateral`, `ad-collection`, `ad-steal`, `ad-exfil`) from that template. Existing `state.json` and `changes.json` in the installed `ad-attack` runtime are preserved, and the retired `ad-persistence` skill is removed. Persistence is not an attack category; historical `persistence.*` task strings remain unsupported. Writes `~/.config/opencode/opencode.json` from `attacker/opencode.json` (permission only; no MCP and no custom LLM `provider` block), and writes `~/.config/opencode/AGENTS.md` from `attacker/AGENTS.md`. Stops leftover `opencode.exe` and deletes the same OpenCode runtime cache/data/`auth.json` paths as `soldier build`. Does not install Playwright. Run once on the attacker host:
 
 ```bash
 attacker build
@@ -388,7 +391,7 @@ attacker breaker reset --all
 attacker breaker reset --task
 ```
 
-`attacker build` reinstalls skills from the packaged template, so installed APT `state.json` / `changes.json` match the empty baseline in `attacker/skills/ad-attack/`. `attacker breaker reset --all` (also the default if you omit `--all` / `--task`) deletes today's `attacker/role_task/tasks_MM-DD.json` and rewrites `state.json` plus `changes.json` to empty baselines in both the packaged skill and `~/.config/opencode/skills/ad-attack/` when those directories exist. It does **not** revert Active Directory; use `changes.json` as the operator checklist. `attacker breaker reset --task` only deletes the day's task file. Pass `--date YYYY-MM-DD` to target another calendar day.
+`attacker build` reinstalls skills from the packaged template while preserving installed `state.json` and `changes.json`. `attacker breaker reset --all` (also the default if you omit `--all` / `--task`) deletes today's `attacker/role_task/tasks_MM-DD.json` and rewrites `state.json` plus `changes.json` to empty baselines in both the packaged skill and `~/.config/opencode/skills/ad-attack/` when those directories exist. It does **not** revert Active Directory; use `changes.json` as the operator checklist. `changes.json` is an append-only audit trail for target-domain mutations: export it before `breaker reset --all`, which empties it, and do not rewrite historical `persistence.*` records. `attacker breaker reset --task` only deletes the day's task file. Pass `--date YYYY-MM-DD` to target another calendar day.
 
 After you have that day's domain SPAN pcap and the attacker Sysmon evtx, copy one malicious pcap **and** matching Sysmon/Security evtx per technique, plus a day-level `benign.pcapng` (mixed minus malicious; TCP only when the stream has SYN and FIN/RST). The mixed SPAN file is read-only. Time windows come from each `{task_id}.md` `started_at` / `completed_at`. `discovery.host-scan` / `discovery.port-scan` also keep ICMP/ARP/bare SYN from the attacker IP (CLI, `extract.attacker_ip`, or inferred from Sysmon EID 3):
 
@@ -639,7 +642,7 @@ Attacker records live under `attacker/logs/`:
 - `YYYY-MM-DD/<task_id>_<technique>.pcapng` — written by `python -m dataset_processor --date` (or `attacker extract`) as a **copy** from the domain SPAN; the mixed pcap is not modified
 - `YYYY-MM-DD/<task_id>_<technique>_{Sysmon,Security,DC_Security}.evtx` — written from the day's evtx using the same task time window (`--security-evtx` / `--dc-security-evtx` are optional)
 - `YYYY-MM-DD/benign.pcapng` — mixed minus malicious; incomplete TCP is omitted from this file only
-- `attacker/skills/ad-attack/changes.json` (and the installed OpenCode copy) — ledger of target-domain mutations for manual rollback; `attacker breaker reset --all` empties it together with `state.json`
+- `attacker/skills/ad-attack/changes.json` (and the installed OpenCode copy) — append-only ledger of target-domain mutations for manual rollback; export it before `attacker breaker reset --all`, which empties it together with `state.json`; historical `persistence.*` records remain valid audit evidence
 
 ```bash
 python -m dataset_processor extract --date 2026-09-06 --evtx sysmon.evtx --pcap span.pcapng --attacker-ip 172.16.24.202

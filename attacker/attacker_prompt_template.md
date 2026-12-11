@@ -2,7 +2,7 @@
 
 This is a **command reference for the human operator / task scheduler**. It tells you the exact `opencode run "..."` text to issue in order to instruct the attacker agent.
 
-The mandatory execution protocol (pre-flight check, read state, bracket each action with capture, write back, rollback, display-filter file) lives in `attacker/skills/ad-attack/SKILL.md`. Technique catalogs live in the phase skills (`ad-discovery`, `ad-credential`, `ad-privesc`, `ad-lateral`, `ad-collection`, `ad-steal`, `ad-exfil`, `ad-persistence`). You do **not** repeat protocol in the task text — you only select the phase skill, the technique, and the objects.
+The mandatory execution protocol (pre-flight check, read state, bracket each action with capture, write back, rollback, display-filter file) lives in `attacker/skills/ad-attack/SKILL.md`. Technique catalogs live in the phase skills (`ad-discovery`, `ad-credential`, `ad-privesc`, `ad-lateral`, `ad-collection`, `ad-steal`, `ad-exfil`). These map to five attack categories: Discovery, Credential Access, Lateral Movement, Privilege Escalation, and Information Theft (`collection.*`, `steal.*`, `exfil.*`). Persistence is not a category; it was retired. You do **not** repeat protocol in the task text — you only select the phase skill, the technique, and the objects.
 
 ## 1. How the command reaches the agent
 
@@ -21,7 +21,7 @@ The mandatory execution protocol (pre-flight check, read state, bracket each act
 Use the <phase-skill> skill: using the <field> of <object>, execute <technique-id> against <target-ref>.
 ```
 
-`<phase-skill>` follows the technique id prefix: `discovery.*` → `ad-discovery`, `credential.*` → `ad-credential`, `privesc.*` → `ad-privesc`, `lateral.*` → `ad-lateral`, `collection.*` → `ad-collection`, `steal.*` → `ad-steal`, `exfil.*` → `ad-exfil`, `persistence.*` → `ad-persistence`.
+`<phase-skill>` follows the technique id prefix: `discovery.*` → `ad-discovery`, `credential.*` → `ad-credential`, `privesc.*` → `ad-privesc`, `lateral.*` → `ad-lateral`, `collection.*` → `ad-collection`, `steal.*` → `ad-steal`, `exfil.*` → `ad-exfil`. `collection.*`, `steal.*`, and `exfil.*` are the three sub-stages of Information Theft, not three top-level categories.
 
 Reference grammar:
 
@@ -125,16 +125,6 @@ Legend:
 | `exfil.bits` | files, hosts | BITS upload | notes |
 | `exfil.winrm` | files, users.password, hosts.fqdn | WinRM Copy-Item | notes |
 | `exfil.webdav` | files, hosts | WebDAV copy | notes |
-| `persistence.golden-ticket` | users[krbtgt].ntlm_hash, domain.domain_sid | forge TGT | tickets.golden[] |
-| `persistence.silver-ticket` | users.ntlm_hash, domain.domain_sid, domain.spns | forge service ticket | tickets.silver[] |
-| `persistence.add-computer` | domain.name, domain.dc_ip, users.password | create machine account | users[], campaign.machine_account |
-| `persistence.service` | users.password, hosts | install persist service | files[] |
-| `persistence.add-user` | users.password, domain.name | create new domain user | users[] |
-| `persistence.local-user` | none | create local SAM user | users[] |
-| `persistence.scheduled-task` | users.password (remote) | new scheduled task | files[] |
-| `persistence.run-key` | users.password, hosts | new Run key value | files[] |
-| `persistence.startup-folder` | users.password, hosts, files | drop in Startup folder | files[] |
-| `persistence.bits-job` | files | new BITS persistence job | files[] |
 
 Only technique IDs listed above are available for generation. Do not modify existing AD accounts in place.
 
@@ -145,7 +135,7 @@ Only technique IDs listed above are available for generation. Do not modify exis
 - A `host <ref>` reference resolves to the matching object in `hosts[]` (by `ip`, `fqdn`, or `machine_account`).
 - `domain` resolves to the `domain` object.
 - `wordlists` resolves to the `wordlists` object (the `usernames`/`passwords` `.txt` paths).
-- `campaign` resolves to the `campaign` object (`machine_account`, `tools_dir`, `tools`).
+- `campaign` resolves to the `campaign` object (`tools_dir`, `tools`).
 - Secrets (hashes, passwords, SID) are never written into the task text — only object names appear.
 
 One-shot intents appended after the target: `query <name>`, `path <path>`, and `tool <filename>`. A spray candidate password and a user to impersonate may also appear in the task text.
@@ -162,7 +152,7 @@ On a fresh deployment, seed in this order (writes are in the catalog):
 6. `discovery.group-enum` / `discovery.password-policy` / `discovery.trust-enum`
 7. `credential.password-spray` / `credential.kerberoast` / `credential.gpp-password`
 8. `privesc.adcs-find` / other `privesc.*` whose `requires` are met
-9. Only then: lateral movement, collection, exfiltration, and persistence.
+9. Only then: Lateral Movement and Information Theft (`collection.*`, `steal.*`, `exfil.*`).
 
 ## 5b. Opening probe
 
@@ -170,7 +160,7 @@ When `executed_today` is empty, `batch_constraints.opening_probe` is true. Fill 
 
 ## 5c. Ongoing campaign
 
-After the foothold (`campaign.stage` is `collection`) and `executed_today` is non-empty, keep the batch inside `batch_constraints` and away from signatures in `cooldowns`. Do not repeat a completed task string from the current day. Map intents to catalog ids:
+After the foothold (`campaign.stage` is `collection`, the campaign stage, not the Information Theft category) and `executed_today` is non-empty, keep the batch inside `batch_constraints` and away from signatures in `cooldowns`. Do not repeat a completed task string from the current day. Map intents to catalog ids:
 
 - Remote shell: when a password and a host exist, include at least one of `lateral.exec-wmiexec`, `lateral.exec-smbexec`, `lateral.exec-psexec`, `lateral.exec-dcomexec`, `lateral.exec-atexec`, `lateral.exec-winrm`, or `lateral.exec-schtasks`. Pick a technique or host that is not already in `executed_today`.
 - File theft: include one `steal.smb` task. The path set is `C:\Users\<profile>\Desktop\role_private_files` (`hr`, `manager`, `accountancy`, `programmer`) and `\\<domain.dc_ip>\Company_Data` (`HR-Private`, `Public`, `Exchange`, `accountancy`, `IT-Dev`, `Management`). The domain controller is the SMB file server, so a share folder is a steal path and the target is the DC. Do not invent a filename. `steal.psexec` is the other SMB method. `steal.sftp` is only for a role desktop folder on a host that lists port 22. Prior fact: the file server refuses the copy when the password user cannot open that folder. `hr` is refused outside `HR-Private`, `Public`, and `Exchange`; `programmer` outside `IT-Dev`, `Public`, and `Exchange`; `accountancy` outside `accountancy`, `Public`, and `Exchange`; `manager` outside `Management`, `Public`, and `Exchange`. A department account is also refused on the `Company_Data` root and on another role's `role_private_files`. `Administrator` is not refused on a `Company_Data` folder. Emit only a user and path the server will accept.
@@ -179,7 +169,7 @@ After the foothold (`campaign.stage` is `collection`) and `executed_today` is no
 - Benign payload: `lateral.tool-transfer` of one name in `campaign.tools`.
 - DC configuration (`hosts[].role` is `dc`): `collection.sysvol`, `collection.gpo-files`, `collection.ldap-export`, then `collection.share-download` for a file already listed on that DC.
 - Domain shares that are already known: `collection.share-download` → `collection.archive` → `exfil.smb`.
-- Privilege expansion stays available when an objective still needs it: `credential.*` → `privesc.*` → `lateral.*` → allowed `persistence.*`.
+- Privilege expansion stays available when an objective still needs it.
 - Discovery is for a missing prerequisite or an object marked `stale`, not a routine refresh.
 
 ## 6. Worked examples (copy-paste commands)
@@ -252,7 +242,7 @@ opencode run "Use the ad-lateral skill: using the password of user alice, execut
 opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-schtasks against host 172.16.24.11."
 ```
 
-### Collection
+### Information Theft - Collection and File Theft
 
 ```
 opencode run "Use the ad-collection skill: using the password of user alice, execute collection.share-download against host 172.16.24.11."
@@ -268,23 +258,12 @@ opencode run "Use the ad-collection skill: using the password of user alice, exe
 opencode run "Use the ad-collection skill: using the password of user alice, execute collection.ldap-export against domain."
 ```
 
-### Exfiltration
+### Information Theft - Exfiltration
 
 ```
 opencode run "Use the ad-exfil skill: using the password of user alice, execute exfil.smb against host 172.16.24.11."
 opencode run "Use the ad-exfil skill: execute exfil.dns against domain."
 opencode run "Use the ad-exfil skill: execute exfil.icmp against host 172.16.24.11."
-```
-
-### Persistence
-
-```
-opencode run "Use the ad-persistence skill: using the ntlm_hash of user krbtgt, execute persistence.golden-ticket against domain."
-opencode run "Use the ad-persistence skill: using the ntlm_hash of user svc_sql, execute persistence.silver-ticket against host 172.16.24.11."
-opencode run "Use the ad-persistence skill: using the machine_account of campaign, execute persistence.add-computer against domain."
-opencode run "Use the ad-persistence skill: using the password of user admin, execute persistence.service against host 172.16.24.11."
-opencode run "Use the ad-persistence skill: using the password of user admin, execute persistence.add-user against domain."
-opencode run "Use the ad-persistence skill: execute persistence.local-user against domain."
 ```
 
 
@@ -296,9 +275,9 @@ Do:
 - Reference objects by the exact names that exist in the state file.
 - Keep secrets out of the task text; only object names appear.
 - Use the stable technique ids (they double as the capture `--label`).
-- Schedule discovery before credential/privesc/lateral/collection/exfil/persistence on a cold start.
+- Schedule Discovery before Credential Access, Privilege Escalation, Lateral Movement, and Information Theft (`collection.*`, `steal.*`, `exfil.*`) on a cold start.
 - After the foothold, keep scheduling toward the campaign goal: read-only queries, uncollected discovered files, benign tool upload, and DC configuration. Repeat discovery only for a missing prerequisite or a stale object.
-- Pre-fill `campaign.machine_account` and `campaign.tools` before running the techniques that consume them.
+- Pre-fill `campaign.tools` before running the techniques that consume them.
 
 Don't:
 
@@ -309,5 +288,5 @@ Don't:
 Hard mutation constraints (never violated):
 
 - Never generate a task that edits an existing account's password or attributes.
-- `persistence.add-computer` and `persistence.add-user` (new accounts) are allowed; deleting accounts the attacker itself created is allowed.
+- Do not generate persistence tasks; persistence is not a category and historical `persistence.*` IDs are unsupported. Deleting accounts the attacker itself created is allowed.
 - The executing agent records every domain addition in `changes.json`.

@@ -1,19 +1,19 @@
 ---
 name: ad-exfil
-description: Exfiltration-phase Active Directory skill for an attacker agent on a domain-joined Windows host. Covers SMB, chunked SMB, HTTP/HTTPS, FTP, DNS, ICMP, BITS, WinRM, and WebDAV to hosts already in state. Load this skill when the task names ad-exfil. Scripts and state.json live in the shared ad-attack skill. Every task must write a display-filter-only {task_id}.txt via write_filter.py.
+description: Information Theft - Exfiltration sub-stage for an attacker agent on a domain-joined Windows host. Covers SMB, chunked SMB, HTTP/HTTPS, FTP, DNS, ICMP, BITS, WinRM, and WebDAV to hosts already in state. Load this skill when the task names ad-exfil. Scripts and state.json live in the shared ad-attack skill. Every task must write a display-filter-only {task_id}.txt via write_filter.py.
 ---
 
-# AD Exfiltration Skill
+# Information Theft - Exfiltration
 
 Load this skill **only** when the dispatched task names `ad-exfil`. Do not load other phase catalogs.
+
+**Category:** Information Theft - Exfiltration. This sub-stage transfers staged data; collection is `ad-collection`, file acquisition is `ad-steal`.
 
 **Shared runtime.** `cd` to `~/.config/opencode/skills/ad-attack` (or the packaged `attacker/skills/ad-attack`) before any `python scripts/...` call. Follow the Mandatory Execution Protocol in the `ad-attack` skill, including Step 5 (write `{task_id}.txt`).
 
 **Traffic filter contract.** Time-window slicing is a later extract step. This skill writes **only** a Wireshark display filter — never a tshark command, never `frame.time_epoch`. Copy the technique Template and replace angle brackets only. The shapes in ad-attack Step 5 are: one address pair; a domain-controller clause joined with `||` to a target clause; or one subnet sweep. Do not list every scanned host. Do not put three `ip.addr` tests in one `&&` group. Host-local techniques with no packets use `frame.number == 0`.
 
 **Peer constraint.** Source files come from `files[]` or `campaign.staging_dir`. The peer is a host or DC already in `state` so SPAN can see packets. If the service is not listening, mark the technique `failed`. Do not stand up a new C2 server.
-
-# Exfiltration
 
 ## 1. SMB Exfiltration
 
@@ -282,7 +282,7 @@ Template:
 - Technique id: `exfil.bits`
 - ATT&CK: T1197 (BITS Jobs)
 
-Purpose: copy a staged file out with BITS to a host in `state` (HTTP URL or UNC share). Distinct from `persistence.bits-job` (callback persistence).
+Purpose: copy a staged file out with BITS to a host in `state` (HTTP URL or UNC share).
 
 Inputs: a file in `files[]`, plus a target share or `http://<target-ip>/`.
 

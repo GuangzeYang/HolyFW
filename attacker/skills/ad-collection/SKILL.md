@@ -1,17 +1,17 @@
 ---
 name: ad-collection
-description: Collection-phase Active Directory skill for an attacker agent on a domain-joined Windows host. Covers share download, remote file search, single-file download, SYSVOL/GPO, LDAP export, unattend and PowerShell history, DNS zone transfer, remote staging, and archiving. Load this skill when the task names ad-collection. Scripts and state.json live in the shared ad-attack skill. Every task must write a display-filter-only {task_id}.txt via write_filter.py.
+description: Information Theft - Collection sub-stage for an attacker agent on a domain-joined Windows host. Covers share download, remote file search, single-file download, SYSVOL/GPO, LDAP export, unattend and PowerShell history, DNS zone transfer, remote staging, and archiving. Load this skill when the task names ad-collection. Scripts and state.json live in the shared ad-attack skill. Every task must write a display-filter-only {task_id}.txt via write_filter.py.
 ---
 
-# AD Collection Skill
+# Information Theft - Collection
 
 Load this skill **only** when the dispatched task names `ad-collection`. Do not load other phase catalogs.
+
+**Category:** Information Theft - Collection. This sub-stage locates, downloads, and stages data. File acquisition is `ad-steal`; transfer is `ad-exfil`. The two credential-bearing techniques (`collection.unattend`, `collection.ps-history`) are documented as Credential Access boundary exceptions but keep their current IDs.
 
 **Shared runtime.** `cd` to `~/.config/opencode/skills/ad-attack` (or the packaged `attacker/skills/ad-attack`) before any `python scripts/...` call. Follow the Mandatory Execution Protocol in the `ad-attack` skill, including Step 5 (write `{task_id}.txt`).
 
 **Traffic filter contract.** Time-window slicing is a later extract step. This skill writes **only** a Wireshark display filter — never a tshark command, never `frame.time_epoch`. Copy the technique Template and replace angle brackets only. The shapes in ad-attack Step 5 are: one address pair; a domain-controller clause joined with `||` to a target clause; or one subnet sweep. Do not list every scanned host. Do not put three `ip.addr` tests in one `&&` group. Host-local techniques with no packets use `frame.number == 0`.
-
-# Phase 4: Collection
 
 ## 4.1 Data from Network Shared Drive
 
