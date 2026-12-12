@@ -188,6 +188,36 @@ class AttackerCliRouteTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(run.call_args.kwargs["base_time"], 21)
 
+    def test_wait_next_day_flag_forwards_to_loop(self) -> None:
+        import attacker.cli as attacker_cli
+
+        with (
+            mock.patch("attacker.cli.run_loop", return_value=0) as run,
+            mock.patch("attacker.cli.configure_attacker_logging", return_value=Path("attacker.log")),
+        ):
+            code = attacker_cli.main([])
+        self.assertEqual(code, 0)
+        self.assertFalse(run.call_args.kwargs["wait_next_day"])
+
+        for argv in (["--wait-next-day"], ["run", "--wait-next-day"]):
+            with (
+                mock.patch("attacker.cli.run_loop", return_value=0) as run,
+                mock.patch("attacker.cli.configure_attacker_logging", return_value=Path("attacker.log")),
+            ):
+                code = attacker_cli.main(argv)
+            self.assertEqual(code, 0)
+            self.assertTrue(run.call_args.kwargs["wait_next_day"])
+
+    def test_wait_next_day_rejects_explicit_date(self) -> None:
+        import attacker.cli as attacker_cli
+
+        with (
+            mock.patch("attacker.cli.run_loop", return_value=0),
+            mock.patch("attacker.cli.configure_attacker_logging", return_value=Path("attacker.log")),
+            self.assertRaises(SystemExit),
+        ):
+            attacker_cli.main(["run", "--wait-next-day", "--date", "2026-08-23"])
+
     def test_build_does_not_start_run_loop(self) -> None:
         import attacker.cli as attacker_cli
 

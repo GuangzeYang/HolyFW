@@ -386,6 +386,14 @@ attacker
 
 `base_time` (0–23) shifts the generated 09:00 workday the same way commander does. Set it in `attacker/config.json` or pass `--base-time` (`attacker --base-time 21`). Times that wrap past midnight stay on the next calendar day and are not treated as already due.
 
+`--wait-next-day` mirrors `commander --wait-next-day`: on startup the current active task day is treated as already issued — the scheduler generates no batch and executes no task for that day — and work resumes when the active task date changes. Cannot be combined with `--date`.
+
+```bash
+attacker --wait-next-day
+attacker run --wait-next-day
+attacker --wait-next-day --once
+```
+
 ```powershell
 attacker breaker reset --all
 attacker breaker reset --task

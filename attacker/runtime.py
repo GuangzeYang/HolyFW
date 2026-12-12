@@ -361,6 +361,7 @@ def run_loop(
     seed: int | None = None,
     base_time: int | None = None,
     run_forever: bool = False,
+    wait_next_day: bool = False,
 ) -> int:
     loaded = config if config is not None else load_config(config_path)
     workspace = resolve_workspace()
@@ -377,7 +378,11 @@ def run_loop(
 
     clock = now_fn or (lambda: datetime.now().astimezone())
     sleeper = sleep_fn or __import__("time").sleep
+    if wait_next_day and day is not None:
+        raise ValueError("wait_next_day cannot be combined with an explicit day")
     initial_day = resolve_run_day(data_dir, now=clock(), explicit_day=day)
+    deferred_day: date | None = initial_day if wait_next_day else None
+    deferred_announced = False
     task_path = tasks_file_path(data_dir, initial_day)
     expected = int(time_model.get("tasks_per_role") or 70)
     config_display = config_path if config_path is not None else "(inline config)"
@@ -420,6 +425,19 @@ def run_loop(
             explicit_day=None if run_forever else day,
         )
         task_path = tasks_file_path(data_dir, target_day)
+        if deferred_day is not None:
+            if target_day == deferred_day:
+                if not deferred_announced:
+                    logger.info(
+                        "Waiting for next task day; deferring %s (--wait-next-day)",
+                        target_day.isoformat(),
+                    )
+                    deferred_announced = True
+                sleeper(poll_interval)
+                continue
+            deferred_day = None
+            deferred_announced = False
+            logger.info("Active task day changed to %s; resuming after deferral", target_day.isoformat())
         if target_day != active_day:
             if active_day is not None:
                 reattach_attacker_dated_file_handler(logs_dir, target_day=target_day)

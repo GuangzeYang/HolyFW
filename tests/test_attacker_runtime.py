@@ -656,6 +656,156 @@ class ContinuousRunLoopTests(unittest.TestCase):
             self.assertTrue(all_completed(first_day))
             self.assertTrue(all_completed(second_day))
 
+    @staticmethod
+    def _write_deferral_config(workspace: Path) -> None:
+        (workspace / "config.json").write_text(
+            json.dumps(
+                {
+                    "batch_size": 5,
+                    "poll_interval_seconds": 1,
+                    "exec": {"timeout_seconds": 30},
+                    "generator": {
+                        "max_attempts": 1,
+                        "time_model": {
+                            "tasks_per_role": 3,
+                            "mu_am_minutes": 630,
+                            "mu_pm_minutes": 900,
+                            "sigma_am_minutes": 50,
+                            "sigma_pm_minutes": 65,
+                            "a_am": 1.0,
+                            "a_pm": 1.0,
+                            "phi": 0.85,
+                            "sigma_eta": 0.18,
+                            "avoid_five_minutes": True,
+                        },
+                    },
+                    "paths": {"data_dir": "role_task", "logs_dir": "logs"},
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def test_wait_next_day_skips_current_day_then_runs_next(self) -> None:
+        tz = datetime.now().astimezone().tzinfo
+
+        class _StopLoop(Exception):
+            pass
+
+        clock = {"now": datetime(2026, 8, 23, 18, 0, tzinfo=tz)}
+        sleeps = {"n": 0}
+
+        def now_fn() -> datetime:
+            return clock["now"]
+
+        def sleep_fn(_seconds: float) -> None:
+            sleeps["n"] += 1
+            if sleeps["n"] == 2:
+                clock["now"] = datetime(2026, 8, 24, 18, 0, tzinfo=tz)
+                return
+            if sleeps["n"] >= 3:
+                raise _StopLoop()
+
+        fills: list[int] = []
+
+        def fill(current: list[dict[str, str]], size: int) -> list[dict[str, str]]:
+            fills.append(size)
+            filled = 0
+            for item in current:
+                if not item["task"] and filled < size:
+                    item["task"] = f"generated-{filled}"
+                    filled += 1
+            return current
+
+        def execute_one(item: dict[str, str]) -> None:
+            item["started_at"] = "start"
+            item["completed_at"] = "done"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            self._write_deferral_config(workspace)
+            with mock.patch("attacker.runtime.resolve_workspace", return_value=workspace):
+                with mock.patch(
+                    "attacker.runtime.generate_schedule",
+                    return_value=["09:11", "09:22", "10:03"],
+                ):
+                    with self.assertRaises(_StopLoop):
+                        run_loop(
+                            config_path=workspace / "config.json",
+                            now_fn=now_fn,
+                            sleep_fn=sleep_fn,
+                            fill_batch=fill,
+                            execute_one=execute_one,
+                            run_forever=True,
+                            wait_next_day=True,
+                        )
+            attacker_logger = logging.getLogger("attacker")
+            for handler in list(attacker_logger.handlers):
+                if getattr(handler, "name", None) == "attacker_dated_file":
+                    attacker_logger.removeHandler(handler)
+                    try:
+                        handler.close()
+                    except Exception:
+                        pass
+            self.assertEqual(fills, [3])
+            self.assertFalse((workspace / "role_task" / "tasks_08-23.json").exists())
+            next_day = load_attacker_tasks(workspace / "role_task" / "tasks_08-24.json")
+            self.assertTrue(all_completed(next_day))
+
+    def test_wait_next_day_with_once_runs_single_day_and_exits(self) -> None:
+        tz = datetime.now().astimezone().tzinfo
+        clock = {"now": datetime(2026, 8, 23, 18, 0, tzinfo=tz)}
+        sleeps = {"n": 0}
+
+        def now_fn() -> datetime:
+            return clock["now"]
+
+        def sleep_fn(_seconds: float) -> None:
+            sleeps["n"] += 1
+            if sleeps["n"] == 2:
+                clock["now"] = datetime(2026, 8, 24, 18, 0, tzinfo=tz)
+
+        def fill(current: list[dict[str, str]], size: int) -> list[dict[str, str]]:
+            filled = 0
+            for item in current:
+                if not item["task"] and filled < size:
+                    item["task"] = f"generated-{filled}"
+                    filled += 1
+            return current
+
+        def execute_one(item: dict[str, str]) -> None:
+            item["started_at"] = "start"
+            item["completed_at"] = "done"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            self._write_deferral_config(workspace)
+            with mock.patch("attacker.runtime.resolve_workspace", return_value=workspace):
+                with mock.patch(
+                    "attacker.runtime.generate_schedule",
+                    return_value=["09:11", "09:22", "10:03"],
+                ):
+                    code = run_loop(
+                        config_path=workspace / "config.json",
+                        now_fn=now_fn,
+                        sleep_fn=sleep_fn,
+                        fill_batch=fill,
+                        execute_one=execute_one,
+                        run_forever=False,
+                        wait_next_day=True,
+                    )
+            attacker_logger = logging.getLogger("attacker")
+            for handler in list(attacker_logger.handlers):
+                if getattr(handler, "name", None) == "attacker_dated_file":
+                    attacker_logger.removeHandler(handler)
+                    try:
+                        handler.close()
+                    except Exception:
+                        pass
+            self.assertEqual(code, 0)
+            self.assertFalse((workspace / "role_task" / "tasks_08-23.json").exists())
+            next_day = load_attacker_tasks(workspace / "role_task" / "tasks_08-24.json")
+            self.assertTrue(all_completed(next_day))
+
     def test_retries_failed_fill_in_continuous_mode(self) -> None:
         tz = datetime.now().astimezone().tzinfo
 

@@ -42,6 +42,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Hour (0-23) when the generated 09:00 workday should start. Default from config (9).",
     )
+    parser.add_argument(
+        "--wait-next-day",
+        action="store_true",
+        help=(
+            "skip generate and execution for the current active task day; "
+            "resume when the active task date changes"
+        ),
+    )
     sub = parser.add_subparsers(dest="cmd", help="subcommand")
 
     sub.add_parser(
@@ -57,6 +65,15 @@ def build_parser() -> argparse.ArgumentParser:
         type=_parse_base_time_arg,
         default=argparse.SUPPRESS,
         help="Hour (0-23) when the generated 09:00 workday should start. Default from config (9).",
+    )
+    run_p.add_argument(
+        "--wait-next-day",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help=(
+            "skip generate and execution for the current active task day; "
+            "resume when the active task date changes"
+        ),
     )
     run_p.add_argument(
         "--forever",
@@ -182,10 +199,13 @@ def main(argv: list[str] | None = None) -> int:
         forever_flag = bool(getattr(args, "forever", False))
         once_flag = bool(getattr(args, "once", False))
         day = _parse_day(getattr(args, "date", "") or "")
+        wait_next_day = bool(getattr(args, "wait_next_day", False))
         if forever_flag and once_flag:
             parser.error("use only one of --forever or --once")
         if forever_flag and day is not None:
             parser.error("--date cannot be combined with --forever")
+        if wait_next_day and day is not None:
+            parser.error("--date cannot be combined with --wait-next-day")
         run_forever = not (once_flag or day is not None)
         try:
             loaded = load_config(args.config)
@@ -205,6 +225,7 @@ def main(argv: list[str] | None = None) -> int:
             seed=getattr(args, "seed", None),
             base_time=getattr(args, "base_time", None),
             run_forever=run_forever,
+            wait_next_day=wait_next_day,
         )
     parser.error(f"unknown command {args.cmd}")
     return 2
