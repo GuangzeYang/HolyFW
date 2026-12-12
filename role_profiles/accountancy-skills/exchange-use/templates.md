@@ -25,7 +25,7 @@ Use the exchange-use skill, open the Exchange mailbox, <action>, {<field>: <valu
 | `open people` | none |
 | `open tasks` | none |
 
-When `target` is omitted on view/reply/forward/delete/flag, the soldier opens the first email. Use `target: 1` for the first row, `target: last` for the oldest row, or a subject/sender substring (e.g. `target: Budget review`). Never emit the string `first email` as a target value.
+When `target` is omitted on view/reply/forward/delete/flag, the soldier opens the first email. Use `target: 1` for the first row or `target: last` for the oldest row. Otherwise `target` must be an email **subject** substring from **today's** mail (e.g. `target: Budget review`); never body text, a topic, or a paraphrase. For a dependent reply/reply all/forward, use the exact subject of the referenced email (e.g. a `send email` with subject `Vendor comparison update` is later answered by `reply` with `target: Vendor comparison update`). At most one subject search; if not found today, stop and report. Never emit the string `first email` as a target value.
 
 ## Examples
 

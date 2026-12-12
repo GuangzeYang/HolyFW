@@ -5,7 +5,9 @@
     "template": "Use the exchange-use skill, open the Exchange mailbox, <action>, {<field>: <value>, ...}",
     "params": "JSON-like object: no quotation marks around keys or values. Omit unused keys. Omit the {...} block when the action has no fields.",
     "rules": [
-      "When target is omitted on view, reply, reply all, forward, delete, or flag, the soldier opens the first email. Use target: 1 for the first row, target: last for the oldest row, or a subject/sender substring. Never emit the string first email as a target value.",
+      "target is an email SUBJECT substring in today's mail, never a body phrase, a preview snippet, a topic, or a paraphrase. If the subject is unknown, use target: 1 or target: last. Never emit the string first email as a target value.",
+      "For a dependent reply, reply all, forward, delete, flag, or move, reuse the exact subject of the referenced email. If an earlier task in the same day created it, copy that subject verbatim.",
+      "When target is omitted on view, reply, reply all, forward, delete, or flag, the soldier opens the first email. At most one subject search per task; if today has no matching subject, stop and report.",
       "recipient, cc, and bcc must be a lab role short name (manager, hr, accountancy, programmer) or the matching *@ndrtest.local address. Do not set recipient, cc, or bcc to the current role's short name or mailbox.",
       "Do not invent mailboxes outside the four lab roles.",
       "Prefer send email, reply, and forward over view-only mailbox actions. Use attachment when a share file already exists in the day's story.",

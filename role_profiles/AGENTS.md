@@ -64,4 +64,5 @@ These rules are mandatory on every task.
 - Use the skill named in the task (`exchange-use`, `odoo-use`, `smb-access`, `ftp-use`, `playwright-browser`, or the role-specific skill already installed).
 - Stay inside this role's mailbox, Odoo account, allowed SMB trees, and FTP home. Do not open another role's private folder.
 - When the task sets `min_words`, expand the prose yourself. Do not ask for the email or document body.
+- Exchange: locate an email by today's subject only. If one subject search does not find it, stop and report; never loop through keywords, body text, or old mail.
 - Do not print passwords, API keys, or other secrets in the reply.

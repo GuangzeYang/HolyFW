@@ -85,6 +85,17 @@ For **each** address:
 - Never press **Escape**: it opens **Discard message**. If that dialog appears, click **Don't discard**.
 - **Do not loop.** The authoritative signal is `[role="status"]` containing `<smtp> added to the To line`; when it is present the recipient is locked even if the input looks empty and no clickable **Use this address** button is visible. Retry at most once.
 
+# Target resolution (strict)
+
+`target` is a SUBJECT substring only. Never match body text, the preview snippet, sender prose, or a topic description.
+
+- Default scope is TODAY's mail. A row dated before today is not a match.
+- Match the row's subject line only; ignore a leading `Re:`, `RE:`, `Fw:`, `FW:`.
+- At most ONE search query per task. Do not rephrase, broaden, or try synonyms.
+- If today's mail has no matching non-draft row after that single search, stop and report `target not found today`. Do not open other messages and do not fall back to a different subject.
+- If several non-draft rows match, open the NEWEST one and continue. Do not scan the rest.
+- For reply / reply all / forward / delete / flag / move, the target is the exact subject of the referenced email. If an earlier task created it, copy that subject verbatim; do not paraphrase.
+
 # Select the target message (shared by view / reply / forward / delete / flag / move)
 
 1. Folder: `[role="treeitem"]:has-text("Inbox") >> nth=0` (or the `folder` value). If search is active (`#path=/mail/search`, folder pane hidden), click `button:has-text("Exit search")` first.
@@ -92,7 +103,7 @@ For **each** address:
    - `target: last` → click `... >> nth=0`, then press **`End`**. The reading pane jumps to the oldest message.
    - `target` is a number N → `... >> nth=<N-1>` (`target: 1` = first email).
    - `target` is `first email` (legacy) → same as omitted / `target: 1`.
-   - `target` is other text → the row whose text contains it (use **search** if it is not in the first 25 rows).
+   - `target` is other text → today's row whose **subject** contains it (case-insensitive, ignore a leading `Re:`/`Fw:`). The preview snippet is body text and is never a match. If no visible row matches, run **exactly one** subject search (see **Target resolution**).
    - `target` omitted → `... >> nth=0`.
 3. Confirm the selection: `[aria-label="Reading Pane"]` shows the body and `button[aria-label="More Actions"]` is visible.
 
@@ -161,7 +172,7 @@ Required: `query`. Optional: `target`.
 1. Click **Mail**.
 2. Click `button[aria-label="Activate Search Textbox"]`; the focused box is `input[role="combobox"][aria-label^="Search mail and people"]`.
 3. Clear existing text, type `query`, press **Enter**.
-4. Read the result rows `[role="listbox"][aria-label="conversation"] [role="option"]`. Click the first, or the one containing `target`. Skip `[Draft]` rows unless the task is about a draft.
+4. Read the result rows `[role="listbox"][aria-label="conversation"] [role="option"]`. Match **subject text only**, preferring today's newest non-draft row; the preview snippet is body text. Run at most **one** query per task. If no today's subject matches, stop and report `target not found today`. Skip `[Draft]` rows unless the task is about a draft.
 5. Confirm the reading pane shows a body or an empty-result message. Do not invent hits.
 6. To leave search and restore the folder pane (folder rows are hidden while search is active), click `button:has-text("Exit search")`.
 
