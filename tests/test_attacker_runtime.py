@@ -1347,6 +1347,77 @@ class GenerationMessageTests(unittest.TestCase):
         self.assertEqual(payload["accepted_tasks"], [])
         self.assertFalse(payload["batch_constraints"]["opening_probe"])
 
+    def test_payload_includes_fqdn_failures_and_failure_reason(self) -> None:
+        state = _foothold_state()
+        state["domain"]["dc_fqdn"] = "i1-dc1-c01.ndrtest.local"
+        state["hosts"] = [
+            {"ip": "172.16.24.11", "fqdn": "i1-dc1-c01.ndrtest.local", "role": "dc", "open_ports": [445]},
+            {"ip": "172.16.24.34", "fqdn": "i1-pc4-c10.ndrtest.local", "role": "member", "open_ports": [445]},
+        ]
+        now = datetime(2026, 8, 23, 11, 0)
+        dc_task = (
+            r"Use the ad-steal skill: using the password of user alice, execute steal.smb "
+            r"against host i1-dc1-c01.ndrtest.local "
+            r"path \\i1-dc1-c01.ndrtest.local\Company_Data\HR-Private."
+        )
+        member_task = (
+            "Use the ad-lateral skill: using the password of user alice, "
+            "execute lateral.exec-wmiexec against host i1-pc4-c10.ndrtest.local."
+        )
+        tasks = [
+            {
+                "task": dc_task,
+                "completed_at": "2026-08-23T09:10:00",
+                "status": "failed",
+                "technique_id": "steal.smb",
+                "failure_reason": "DNS resolution failed for host",
+                "planned_time": "09:00",
+                "started_at": "2026-08-23T09:00:00",
+                "task_id": "e" * 16,
+            },
+            {
+                "task": member_task,
+                "completed_at": "2026-08-23T09:20:00",
+                "status": "failed",
+                "technique_id": "lateral.exec-wmiexec",
+                "failure_reason": "Access is denied",
+                "planned_time": "09:00",
+                "started_at": "2026-08-23T09:00:00",
+                "task_id": "f" * 16,
+            },
+        ]
+        _system, user_text = build_generation_messages(
+            batch_size=3,
+            tasks=tasks,
+            system_prompt="system",
+            prompt_template="template",
+            state=state,
+            lab_nets=("172.16.24.0/24",),
+            now=now,
+        )
+        payload = json.loads(user_text)
+        self.assertEqual(len(payload["fqdn_failures"]), 1)
+        failure = payload["fqdn_failures"][0]
+        self.assertEqual(failure["fqdn"], "i1-dc1-c01.ndrtest.local")
+        self.assertEqual(failure["ip"], "172.16.24.11")
+        self.assertEqual(failure["technique"], "steal.smb")
+        self.assertIn("DNS", failure["failure_reason"])
+        self.assertEqual(payload["executed_today"][0]["failure_reason"], "DNS resolution failed for host")
+        self.assertTrue(
+            any(row.get("failure_reason") == "Access is denied" for row in payload["recent_actions"])
+        )
+        self.assertIn("fqdn_failures", payload["output"])
+        self.assertIn("domain.dc_fqdn", payload["output"])
+
+    def test_generation_prompts_prefer_fqdn(self) -> None:
+        system_prompt, prompt_template, _state = load_generation_resources()
+        self.assertIn("domain.dc_fqdn", system_prompt)
+        self.assertIn("fqdn_failures", system_prompt)
+        self.assertIn("domain.dc_fqdn", prompt_template)
+        self.assertIn("fqdn_failures", prompt_template)
+        self.assertIn("i1-dc1-c01.ndrtest.local", prompt_template)
+        self.assertIn("i1-pc4-c10.ndrtest.local", prompt_template)
+
     def test_rejects_host_outside_configured_lab_net(self) -> None:
         lab = ("172.16.24.0/24",)
         outside = "Use the ad-attack skill: execute discovery.port-scan against host 192.168.14.71."
@@ -1831,6 +1902,49 @@ class PlannerConstraintTests(unittest.TestCase):
         self.assertIsNone(
             preferred_auth_credential({"users": [{"username": "Administrator", "is_domain_admin": True}]})
         )
+
+    def test_steal_accepts_fqdn_dc_target_and_share_path(self) -> None:
+        state = {
+            "domain": {
+                "name": "ndrtest.local",
+                "dc_ip": "172.16.24.11",
+                "dc_fqdn": "i1-dc1-c01.ndrtest.local",
+            },
+            "hosts": [
+                {"ip": "172.16.24.34", "fqdn": "i1-pc4-c10.ndrtest.local"},
+            ],
+            "users": [{"username": "alice", "password": "secret"}],
+        }
+        now = datetime(2026, 8, 23, 11, 0)
+        tasks = [
+            {
+                "task": "Use the ad-discovery skill: execute discovery.orientation against domain.",
+                "completed_at": "2026-08-23T09:00:00",
+                "status": "success",
+                "planned_time": "09:00",
+                "started_at": "2026-08-23T09:00:00",
+                "task_id": "d" * 16,
+            }
+        ]
+        dc_task = (
+            r"Use the ad-steal skill: using the password of user alice, execute steal.smb "
+            r"against host i1-dc1-c01.ndrtest.local "
+            r"path \\i1-dc1-c01.ndrtest.local\Company_Data\HR-Private."
+        )
+        desk_task = (
+            r"Use the ad-steal skill: using the password of user alice, execute steal.smb "
+            r"against host i1-pc4-c10.ndrtest.local "
+            r"path C:\Users\hr\Desktop\role_private_files."
+        )
+        kept, reasons, _quota = filter_planner_batch(
+            [dc_task, desk_task],
+            state=state,
+            tasks=tasks,
+            batch_size=3,
+            now=now,
+        )
+        self.assertEqual(kept, [dc_task, desk_task], reasons)
+        self.assertFalse(any("steal host" in reason or "steal path" in reason for reason in reasons))
 
     def test_query_and_path_are_different_signatures(self) -> None:
         systeminfo = parse_task_action(_query("systeminfo"))

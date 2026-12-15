@@ -19,7 +19,7 @@ If already signed in (folder list / Inbox visible), skip Sign in.
 # Endpoints (frozen)
 
 - Preferred URL: `https://i1-mail1-c02.ndrtest.local/owa/`
-- Fallback logon URL: `https://172.16.24.12/owa/auth/logon.aspx`
+- Fallback logon URL: `https://i1-mail1-c02.ndrtest.local/owa/auth/logon.aspx`
 - Username: `ndrtest\accountancy`
 - Password: `Njupt@241`
 - Do not invent another host, mailbox, or password.
@@ -58,10 +58,10 @@ If already signed in (folder list / Inbox visible), skip Sign in.
 
 A pane menu item has **two** matches (a wrapper `div[role=menuitem]` and the inner `button[role=menuitem]`). Target the **button** form above. If you still get a *strict mode violation*, append `>> nth=0`.
 
-# Sign in (FQDN, then IP)
+# Sign in (FQDN)
 
 1. Navigate to `https://i1-mail1-c02.ndrtest.local/owa/`. If you get HTTP 4xx–5xx, a connection error, or no logon form after one wait, go to step 2.
-2. Open `https://172.16.24.12/owa/auth/logon.aspx`. Do **not** open `https://172.16.24.12/owa/` first (HTTP 500 before a session exists).
+2. Open `https://i1-mail1-c02.ndrtest.local/owa/auth/logon.aspx`. Do **not** open `https://i1-mail1-c02.ndrtest.local/owa/` first (HTTP 500 before a session exists).
 3. Certificate interstitial (`ERR_CERT_*` / `chrome-error://chromewebdata/`): do **not** re-`goto`. Follow **Recovery**.
 4. Username is usually pre-filled `ndrtest\accountancy`; if empty, fill `#username`. Do not use `#passwordText`.
 5. Fill `#password` with `Njupt@241`.
@@ -149,7 +149,7 @@ Required: `recipient`, `subject`, `min_words`. Optional: `body`, `cc`, `bcc`, `a
 
 # Attachments
 
-`file_upload` only accepts paths under the workspace roots (the HolyFW folder and its `.playwright-mcp`). A UNC/share path (e.g. `\\172.16.24.11\...`) or any path outside those roots fails with *File access denied … outside allowed roots*.
+`file_upload` only accepts paths under the workspace roots (the HolyFW folder and its `.playwright-mcp`). A UNC/share path (e.g. `\\i1-dc1-c01.ndrtest.local\...`) or any path outside those roots fails with *File access denied … outside allowed roots*.
 
 1. Resolve the file:
    - Bare filename (e.g. `intern-kickoff.pptx`) → find it under the workspace root (`$env:USERPROFILE\Desktop\HolyFW`) or the Desktop.
@@ -201,8 +201,8 @@ Commander sets `min_words` plus `subject` / `topic` or a one-sentence `body` out
 - **Snapshot output huge / "truncated"** → stop snapshotting; use the selector table.
 - **strict mode violation (2+ matches)** → append `>> nth=0`, or use the exact button selector for that menu item.
 - **`intercepts pointer events`** → a Suggested-contacts box is covering the field: click `button:has-text("Use this address: <smtp>")`, then retry the blocked click once.
-- **`chrome-error://chromewebdata/` / `ERR_CERT_*` / "Your connection is not private"** → the interstitial is showing. Snapshot once, click **Advanced（高级）**, click **Proceed to 172.16.24.12 (unsafe)（继续前往…）**. Never re-`goto`; never click **Back to safety**; never open a second browser.
-- **HTTP 500 on the FQDN** → retry on `https://172.16.24.12/owa/auth/logon.aspx`.
+- **`chrome-error://chromewebdata/` / `ERR_CERT_*` / "Your connection is not private"** → the interstitial is showing. Snapshot once, click **Advanced（高级）**, click **Proceed to i1-mail1-c02.ndrtest.local (unsafe)（继续前往…）**. Never re-`goto`; never click **Back to safety**; never open a second browser.
+- **HTTP 500 on the FQDN** → retry on `https://i1-mail1-c02.ndrtest.local/owa/auth/logon.aspx`.
 - **Reading pane stays "Select an item to read"** → click the row once more (scoped selector). If it still does not open, the row may be a draft (it opens the compose editor) — see the draft rule.
 - **Forward missing / clicking the row opens the compose editor** → the target is a `[Draft]`. Stop and report; do not move or edit it.
 - **A folder row (`treeitem`) is not visible / times out** → search is active. Click `button:has-text("Exit search")` first.
@@ -226,7 +226,7 @@ Commander sets `min_words` plus `subject` / `topic` or a one-sentence `body` out
 - Do not press Escape in compose.
 - Do not click the top toolbar **More** for Forward.
 - Do not use `run_code_unsafe` / raw `evaluate` to click when a selector above matches.
-- Do not open `https://172.16.24.12/owa/` as the first IP URL (HTTP 500).
+- Do not open `https://i1-mail1-c02.ndrtest.local/owa/` as the first URL (HTTP 500).
 - Do not re-`goto` after `ERR_CERT_*`; do not click **Back to safety**.
 - Do not fail because toolbar **Reply** is missing; use **Reply all**.
 

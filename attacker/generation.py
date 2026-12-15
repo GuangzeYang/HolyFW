@@ -21,6 +21,7 @@ from attacker.planner import (
     campaign_stage,
     executed_today,
     filter_planner_batch,
+    fqdn_failures,
     merge_planner_config,
     parse_task_action,
     planner_state_view,
@@ -269,6 +270,7 @@ def build_generation_messages(
             "objectives": campaign.get("objectives") or [],
         },
         "preferred_auth": preferred_auth_credential(view),
+        "fqdn_failures": fqdn_failures(tasks, view, limit=history_limit),
         "recent_actions": recent_actions(tasks, limit=int(config["recent_action_limit"])),
         "executed_today": today_rows,
         "cooldowns": active_cooldowns(tasks, view, clock, config),
@@ -280,8 +282,10 @@ def build_generation_messages(
             f"{int(batch_size)} English ad-attack task strings. "
             "One technique per string. Follow the prompt template grammar. "
             "Reference only objects that exist in state. "
-            f"against host <ip> and against subnet <cidr> must lie in lab_nets {list(nets)}. "
-            "Never copy example IPs or subnets from the prompt template. "
+            f"against host <fqdn> and against subnet <cidr> must resolve inside lab_nets {list(nets)}. "
+            "Never copy example host names, FQDNs, IPs, or subnets from the prompt template. "
+            "Address hosts by FQDN by default: use hosts[].fqdn for against host and domain.dc_fqdn for the DC Company_Data share path; "
+            "use an IP (hosts[].ip or domain.dc_ip) only for a host listed in fqdn_failures or when that host has no fqdn. "
             "Obey batch_constraints and cooldowns. "
             "Read executed_today (the most recent completed tasks) and do not repeat a task already completed today. "
             "A different query, path, tool, host, or user is a different action. "

@@ -7,32 +7,32 @@ Use PowerShell only. Do not open File Explorer. Do not write browser or SMB GUI 
 
 # Endpoints (frozen)
 
-- Share IP: `\\172.16.24.11\Company_Data`
-- Documented FQDN `\\i2-dc0-c08.edrtest.local\Company_Data` **does not resolve**. Do not fall back to it.
-- Do not invent another server IP.
+- Share FQDN: `\\i1-dc1-c01.ndrtest.local\Company_Data`
+- Use this FQDN for every SMB path. Do not use the server IP address or another server name.
+- Do not invent another server name.
 
 # Path mapping
 
 Task paths look like `/Company_Data/HR-Private/staffing.txt`. Convert to UNC:
 
-1. If the string already starts with `\\`, use it unchanged. Do **not** strip those slashes (that turns `\\172.16.24.11\...` into `172.16.24.11\...` and breaks the share).
+1. If the string already starts with `\\`, use it unchanged. Do **not** strip those slashes (that turns `\\i1-dc1-c01.ndrtest.local\...` into `i1-dc1-c01.ndrtest.local\...` and breaks the share).
 2. Strip a leading `/` or `\` only when the string does **not** already start with `\\`.
-3. If the path starts with `Company_Data\`, prefix `\\172.16.24.11\`.
+3. If the path starts with `Company_Data\`, prefix `\\i1-dc1-c01.ndrtest.local\`.
 4. Always use `-LiteralPath` on Get/Set/Add-Content, Copy/Move/Remove/Rename-Item, and Test-Path (Chinese names and `file[1].txt` brackets). **Exception:** `New-Item` on this workstation is Windows PowerShell **5.1** and has **no** `-LiteralPath`. Use `-Path` for `New-Item` only.
 
 Examples:
 
-- `/Company_Data/HR-Private/a.txt` → `\\172.16.24.11\Company_Data\HR-Private\a.txt`
-- `/Company_Data/Public/` → `\\172.16.24.11\Company_Data\Public\`
-- `/Company_Data/Exchange/inbox.zip` → `\\172.16.24.11\Company_Data\Exchange\inbox.zip`
+- `/Company_Data/HR-Private/a.txt` → `\\i1-dc1-c01.ndrtest.local\Company_Data\HR-Private\a.txt`
+- `/Company_Data/Public/` → `\\i1-dc1-c01.ndrtest.local\Company_Data\Public\`
+- `/Company_Data/Exchange/inbox.zip` → `\\i1-dc1-c01.ndrtest.local\Company_Data\Exchange\inbox.zip`
 
 # Allowed trees (HR policy)
 
 Write and delete only under:
 
-- `\\172.16.24.11\Company_Data\HR-Private`
-- `\\172.16.24.11\Company_Data\Public`
-- `\\172.16.24.11\Company_Data\Exchange`
+- `\\i1-dc1-c01.ndrtest.local\Company_Data\HR-Private`
+- `\\i1-dc1-c01.ndrtest.local\Company_Data\Public`
+- `\\i1-dc1-c01.ndrtest.local\Company_Data\Exchange`
 
 Do **not** write, move-into, or delete under `IT-Dev`, `Management`, or `Finance` (Access Denied).
 
@@ -46,13 +46,13 @@ Do not delete share-root files such as `frontend_req_v1.txt` or `new_frontend_pr
 2. Run:
 
 ```powershell
-Get-ChildItem -LiteralPath '\\172.16.24.11\Company_Data'
+Get-ChildItem -LiteralPath '\\i1-dc1-c01.ndrtest.local\Company_Data'
 ```
 
-(`dir \\172.16.24.11\Company_Data` is equivalent.)
+(`dir \\i1-dc1-c01.ndrtest.local\Company_Data` is equivalent.)
 
 3. Success: the listing includes `HR-Private`, `Public`, and `Exchange`.
-4. If the command fails with disconnected / network-path not found, run `net use \\172.16.24.11\Company_Data` once, then retry step 2. If it still fails, stop. Do not switch server.
+4. If the command fails with disconnected / network-path not found, run `net use \\i1-dc1-c01.ndrtest.local\Company_Data` once, then retry step 2. If it still fails, stop. Do not switch server.
 
 # Shared rules
 
@@ -84,7 +84,7 @@ When `create file` / `update file` uses a `.docx` path, write a real Word docume
 ```powershell
 $srcTxt = Join-Path $env:USERPROFILE 'Desktop\role_private_files\<name>.txt'
 $local  = Join-Path $env:TEMP 'opencode\<name>.docx'
-$unc    = '\\172.16.24.11\Company_Data\<subpath>\<name>.docx'   # real UNC: two leading backslashes
+$unc    = '\\i1-dc1-c01.ndrtest.local\Company_Data\<subpath>\<name>.docx'   # real UNC: two leading backslashes
 $text = (Get-Content -LiteralPath $srcTxt -Raw) -replace "`r`n","`r" -replace "`n","`r"
 $word = New-Object -ComObject Word.Application
 $word.Visible = $false; $word.DisplayAlerts = 0
@@ -212,14 +212,14 @@ if (Test-Path -LiteralPath '<unc>') {
 }
 ```
 
-Success: `Test-Path` is `$false`. Never `Remove-Item` `\\172.16.24.11\Company_Data` itself.
+Success: `Test-Path` is `$false`. Never `Remove-Item` `\\i1-dc1-c01.ndrtest.local\Company_Data` itself.
 
 # Anti-patterns
 
 - Do not use File Explorer or `Start-Process` on the UNC path.
 - Do not call `net use` unless Connect reported the share disconnected.
 - Do not continue after Access Denied.
-- Do not target `\\i2-dc0-c08.edrtest.local\...`.
+- Do not target any SMB share other than `\\i1-dc1-c01.ndrtest.local\Company_Data`.
 - Do not write to `IT-Dev`, `Management`, `Finance`, or `accountancy` on a normal HR task.
 - Do not call `New-Item -LiteralPath` (parameter does not exist on PS 5.1 here). Use `New-Item -Path`.
 - Do not put `..` in `Rename-Item -NewName` (OS rejects it as a path).

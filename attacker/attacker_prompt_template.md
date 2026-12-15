@@ -25,9 +25,9 @@ Use the <phase-skill> skill: using the <field> of <object>, execute <technique-i
 
 Reference grammar:
 
-- `<object>`: `user <username|upn|sid>`, `host <ip|fqdn|machine_account>`, `domain`, `wordlists`, `campaign`, or `ticket <tgt|service|golden|silver>[<index>]`.
+- `<object>`: `user <username|upn|sid>`, `host <fqdn|ip|machine_account>`, `domain`, `wordlists`, `campaign`, or `ticket <tgt|service|golden|silver>[<index>]`.
 - `<field>`: the object attribute to use, e.g. `password`, `ntlm_hash`, `kerberos_aes256`, `usernames`, `passwords` (wordlists), `machine_account`, `tools` (campaign), `spns`, `shares`, `open_ports`, `os`, `dc_ip`, `domain_sid`.
-- `<target-ref>`: `host <ip|fqdn|machine_account>`, `domain`, or `subnet <cidr>`.
+- `<target-ref>`: `host <fqdn|ip|machine_account>`, `domain`, or `subnet <cidr>`.
 - Omit the `using the <field> of <object>` clause for techniques with no source object (`discovery.orientation`, `discovery.host-scan`, `discovery.port-scan`, `discovery.host-identify`, `discovery.group-enum`, `discovery.password-policy`, `discovery.trust-enum`).
 
 The catalog `requires` column says which state field to consume; the `using` clause names the source object and the `against` clause names the target. The grammar is uniform across all techniques.
@@ -132,7 +132,7 @@ Only technique IDs listed above are available for generation. Do not modify exis
 
 - Give the generator the full `state.json` so it references objects that actually exist.
 - A `user <name>` reference resolves to the matching object in `users[]` (by `username`, `upn`, or `sid`).
-- A `host <ref>` reference resolves to the matching object in `hosts[]` (by `ip`, `fqdn`, or `machine_account`).
+- A `host <ref>` reference resolves to the matching object in `hosts[]` (by `fqdn`, `ip`, or `machine_account`). Prefer the host's `fqdn`; use its `ip` only per the host-addressing rule in §5d.
 - `domain` resolves to the `domain` object.
 - `wordlists` resolves to the `wordlists` object (the `usernames`/`passwords` `.txt` paths).
 - `campaign` resolves to the `campaign` object (`tools_dir`, `tools`).
@@ -163,7 +163,7 @@ When `executed_today` is empty, `batch_constraints.opening_probe` is true. Fill 
 After the foothold (`campaign.stage` is `collection`, the campaign stage, not the Information Theft category) and `executed_today` is non-empty, keep the batch inside `batch_constraints` and away from signatures in `cooldowns`. Do not repeat a completed task string from the current day. Map intents to catalog ids:
 
 - Remote shell: when a password and a host exist, include at least one of `lateral.exec-wmiexec`, `lateral.exec-smbexec`, `lateral.exec-psexec`, `lateral.exec-dcomexec`, `lateral.exec-atexec`, `lateral.exec-winrm`, or `lateral.exec-schtasks`. Pick a technique or host that is not already in `executed_today`.
-- File theft: include one `steal.smb` task. The path set is `C:\Users\<profile>\Desktop\role_private_files` (`hr`, `manager`, `accountancy`, `programmer`) and `\\<domain.dc_ip>\Company_Data` (`HR-Private`, `Public`, `Exchange`, `accountancy`, `IT-Dev`, `Management`). The domain controller is the SMB file server, so a share folder is a steal path and the target is the DC. Do not invent a filename. `steal.psexec` is the other SMB method. `steal.sftp` is only for a role desktop folder on a host that lists port 22. Prior fact: the file server refuses the copy when the password user cannot open that folder. `hr` is refused outside `HR-Private`, `Public`, and `Exchange`; `programmer` outside `IT-Dev`, `Public`, and `Exchange`; `accountancy` outside `accountancy`, `Public`, and `Exchange`; `manager` outside `Management`, `Public`, and `Exchange`. A department account is also refused on the `Company_Data` root and on another role's `role_private_files`. `Administrator` is not refused on a `Company_Data` folder. Emit only a user and path the server will accept.
+- File theft: include one `steal.smb` task. The path set is `C:\Users\<profile>\Desktop\role_private_files` (`hr`, `manager`, `accountancy`, `programmer`) and `\\<domain.dc_fqdn>\Company_Data` (`HR-Private`, `Public`, `Exchange`, `accountancy`, `IT-Dev`, `Management`). The domain controller is the SMB file server, so a share folder is a steal path; target the DC with `against host <domain.dc_fqdn>` (use `domain.dc_ip` only if `domain.dc_fqdn` is absent or the DC is listed in `fqdn_failures`). Do not invent a filename. `steal.psexec` is the other SMB method. `steal.sftp` is only for a role desktop folder on a host that lists port 22. Prior fact: the file server refuses the copy when the password user cannot open that folder. `hr` is refused outside `HR-Private`, `Public`, and `Exchange`; `programmer` outside `IT-Dev`, `Public`, and `Exchange`; `accountancy` outside `accountancy`, `Public`, and `Exchange`; `manager` outside `Management`, `Public`, and `Exchange`. A department account is also refused on the `Company_Data` root and on another role's `role_private_files`. `Administrator` is not refused on a `Company_Data` folder. Emit only a user and path the server will accept.
 - Read-only inspection: `lateral.remote-query` with `query systeminfo`, `whoami`, `hostname`, `ipconfig`, `net-user`, `tasklist`, `sc-query`, or `query dir path <path>`.
 - Employee files already outside that folder: `collection.remote-file-search` on a member host, then a later batch's `collection.local-file-download` of one uncollected `hosts[].discovered_files` path. The search also lists `C:\Users\*\Desktop\role_private_files`.
 - Benign payload: `lateral.tool-transfer` of one name in `campaign.tools`.
@@ -177,6 +177,7 @@ After the foothold (`campaign.stage` is `collection`, the campaign stage, not th
 - `executed_today` and `recent_actions` contain only the most recent completed tasks (default: last 5 batches = 15 tasks). Older tasks are still enforced through `cooldowns`; never emit a signature listed in `cooldowns`.
 - When `accepted_tasks` is non-empty, those tasks are already fixed for this batch. Emit only the requested additional count; do not duplicate their signatures or exceed their technique counts; accepted + new must satisfy `batch_constraints`.
 - When a technique needs a credential source (`using the password of user <name>` / `ntlm_hash`), prefer the `preferred_auth` account from the payload (the domain administrator with a known password, normally `Administrator`). Fall back to another user only when no administrator credential with a password exists in `state.users`, or when the path/ACL requires a specific account (for example `steal.*` folder access). Never name a user absent from `state.users`.
+- Host addressing: use `hosts[].fqdn` for `against host ...` targets and `domain.dc_fqdn` inside the DC `\\<domain.dc_fqdn>\Company_Data` UNC path. Use `hosts[].ip` / `domain.dc_ip` only when the host has no `fqdn`, or when `fqdn_failures` (or a failed `executed_today`/`recent_actions` row whose `failure_reason` names a DNS/name/connection problem) shows the FQDN failed for that host. Do not switch to IP for Access Denied or other non-name failures.
 
 ## 6. Worked examples (copy-paste commands)
 
@@ -185,12 +186,12 @@ After the foothold (`campaign.stage` is `collection`, the campaign stage, not th
 ```
 opencode run "Use the ad-discovery skill: execute discovery.orientation against domain."
 opencode run "Use the ad-discovery skill: execute discovery.host-scan against subnet 172.16.24.0/24."
-opencode run "Use the ad-discovery skill: execute discovery.port-scan against host 172.16.24.11."
-opencode run "Use the ad-discovery skill: execute discovery.host-identify against host 172.16.24.11."
+opencode run "Use the ad-discovery skill: execute discovery.port-scan against host i1-dc1-c01.ndrtest.local."
+opencode run "Use the ad-discovery skill: execute discovery.host-identify against host i1-dc1-c01.ndrtest.local."
 opencode run "Use the ad-discovery skill: using the usernames of wordlists, execute discovery.user-enum-kerbrute against domain."
 opencode run "Use the ad-discovery skill: using the password of user alice, execute discovery.user-enum-ldap against domain."
 opencode run "Use the ad-discovery skill: using the password of user alice, execute discovery.user-enum-sid against domain."
-opencode run "Use the ad-discovery skill: using the password of user alice, execute discovery.share-enum against host 172.16.24.11."
+opencode run "Use the ad-discovery skill: using the password of user alice, execute discovery.share-enum against host i1-dc1-c01.ndrtest.local."
 opencode run "Use the ad-discovery skill: execute discovery.group-enum against domain."
 opencode run "Use the ad-discovery skill: execute discovery.password-policy against domain."
 opencode run "Use the ad-discovery skill: execute discovery.trust-enum against domain."
@@ -207,14 +208,14 @@ opencode run "Use the ad-credential skill: using the passwords of wordlists, exe
 opencode run "Use the ad-credential skill: using the passwords of wordlists, execute credential.brute-force against domain."
 opencode run "Use the ad-credential skill: using the usernames of wordlists, execute credential.asrep-roast against domain."
 opencode run "Use the ad-credential skill: using the password of user alice, execute credential.kerberoast against domain."
-opencode run "Use the ad-credential skill: using the password of user alice, execute credential.dump-secrets against host 172.16.24.11."
+opencode run "Use the ad-credential skill: using the password of user alice, execute credential.dump-secrets against host i1-dc1-c01.ndrtest.local."
 opencode run "Use the ad-credential skill: using the ntlm_hash of user admin, execute credential.dcsync against domain."
 opencode run "Use the ad-credential skill: using the password of user alice, execute credential.gpp-password against domain."
-opencode run "Use the ad-credential skill: using the password of user admin, execute credential.lsass-dump against host 172.16.24.11."
+opencode run "Use the ad-credential skill: using the password of user admin, execute credential.lsass-dump against host i1-dc1-c01.ndrtest.local."
 opencode run "Use the ad-credential skill: using the password of user alice, execute credential.laps against domain."
 opencode run "Use the ad-credential skill: using the password of user admin, execute credential.ntds-dit against domain."
 opencode run "Use the ad-credential skill: using the password of user alice, execute credential.dpapi against domain."
-opencode run "Use the ad-credential skill: using the password of user admin, execute credential.cached-logon against host 172.16.24.11."
+opencode run "Use the ad-credential skill: using the password of user admin, execute credential.cached-logon against host i1-dc1-c01.ndrtest.local."
 ```
 
 ### Privilege Escalation
@@ -222,43 +223,43 @@ opencode run "Use the ad-credential skill: using the password of user admin, exe
 ```
 opencode run "Use the ad-privesc skill: using the password of user alice, execute privesc.adcs-find against domain."
 opencode run "Use the ad-privesc skill: using the password of user alice, execute privesc.adcs-esc1 against domain."
-opencode run "Use the ad-privesc skill: using the password of user alice, execute privesc.printerbug against host 172.16.24.11."
+opencode run "Use the ad-privesc skill: using the password of user alice, execute privesc.printerbug against host i1-dc1-c01.ndrtest.local."
 opencode run "Use the ad-privesc skill: using the password of user alice, execute privesc.ms14-068 against domain."
 ```
 
 ### Lateral Movement
 
 ```
-opencode run "Use the ad-lateral skill: using the ntlm_hash of user svc_backup, execute lateral.pth-psexec against host 172.16.24.11."
-opencode run "Use the ad-lateral skill: using the ntlm_hash of user svc_backup, execute lateral.pth-wmiexec against host 172.16.24.11."
-opencode run "Use the ad-lateral skill: using the ntlm_hash of user svc_backup, execute lateral.pth-smbexec against host 172.16.24.11."
+opencode run "Use the ad-lateral skill: using the ntlm_hash of user svc_backup, execute lateral.pth-psexec against host i1-dc1-c01.ndrtest.local."
+opencode run "Use the ad-lateral skill: using the ntlm_hash of user svc_backup, execute lateral.pth-wmiexec against host i1-dc1-c01.ndrtest.local."
+opencode run "Use the ad-lateral skill: using the ntlm_hash of user svc_backup, execute lateral.pth-smbexec against host i1-dc1-c01.ndrtest.local."
 opencode run "Use the ad-lateral skill: using the ntlm_hash of user administrator, execute lateral.overpass-the-hash against domain."
-opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-wmiexec against host 172.16.24.11."
-opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-smbexec against host 172.16.24.11."
-opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-psexec against host 172.16.24.11."
-opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-dcomexec against host 172.16.24.11."
-opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-atexec against host 172.16.24.11."
+opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-wmiexec against host i1-dc1-c01.ndrtest.local."
+opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-smbexec against host i1-dc1-c01.ndrtest.local."
+opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-psexec against host i1-dc1-c01.ndrtest.local."
+opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-dcomexec against host i1-dc1-c01.ndrtest.local."
+opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-atexec against host i1-dc1-c01.ndrtest.local."
 opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.delegation-enum against domain."
-opencode run "Use the ad-lateral skill: using the password of user svc_sql, execute lateral.delegation-s4u against host 172.16.24.11."
-opencode run "Use the ad-lateral skill: using the ccache_file of ticket tgt[0], execute lateral.pass-the-ticket against host 172.16.24.11."
-opencode run "Use the ad-lateral skill: using the tools of campaign, execute lateral.tool-transfer against host 172.16.24.11 tool lab-payload-20m.bin."
-opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.remote-query against host 172.16.24.11 query systeminfo."
-opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.remote-query against host 172.16.24.11 query dir path C:\HolyFW."
-opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-winrm against host 172.16.24.11."
-opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-schtasks against host 172.16.24.11."
+opencode run "Use the ad-lateral skill: using the password of user svc_sql, execute lateral.delegation-s4u against host i1-dc1-c01.ndrtest.local."
+opencode run "Use the ad-lateral skill: using the ccache_file of ticket tgt[0], execute lateral.pass-the-ticket against host i1-dc1-c01.ndrtest.local."
+opencode run "Use the ad-lateral skill: using the tools of campaign, execute lateral.tool-transfer against host i1-dc1-c01.ndrtest.local tool lab-payload-20m.bin."
+opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.remote-query against host i1-dc1-c01.ndrtest.local query systeminfo."
+opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.remote-query against host i1-dc1-c01.ndrtest.local query dir path C:\HolyFW."
+opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-winrm against host i1-dc1-c01.ndrtest.local."
+opencode run "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-schtasks against host i1-dc1-c01.ndrtest.local."
 ```
 
 ### Information Theft - Collection and File Theft
 
 ```
-opencode run "Use the ad-collection skill: using the password of user alice, execute collection.share-download against host 172.16.24.11."
-opencode run "Use the ad-collection skill: using the password of user alice, execute collection.remote-file-search against host 172.16.24.11."
-opencode run "Use the ad-collection skill: using the password of user alice, execute collection.local-file-download against host 172.16.24.11 path C:\HolyFW\Documents\Finance\annual-report.bin."
-opencode run "Use the ad-steal skill: using the password of user hr, execute steal.smb against host 172.16.24.21 path C:\Users\hr\Desktop\role_private_files."
-opencode run "Use the ad-steal skill: using the password of user hr, execute steal.smb against host 172.16.24.21 path C:\Users\hr\Desktop\role_private_files\staffing-notes.docx."
-opencode run "Use the ad-steal skill: using the password of user hr, execute steal.psexec against host 172.16.24.21 path C:\Users\hr\Desktop\role_private_files\staffing-notes.docx."
-opencode run "Use the ad-steal skill: using the password of user hr, execute steal.sftp against host 172.16.24.21 path C:\Users\hr\Desktop\role_private_files\staffing-notes.docx."
-opencode run "Use the ad-steal skill: using the password of user hr, execute steal.smb against host 172.16.24.11 path \\172.16.24.11\Company_Data\HR-Private."
+opencode run "Use the ad-collection skill: using the password of user alice, execute collection.share-download against host i1-dc1-c01.ndrtest.local."
+opencode run "Use the ad-collection skill: using the password of user alice, execute collection.remote-file-search against host i1-dc1-c01.ndrtest.local."
+opencode run "Use the ad-collection skill: using the password of user alice, execute collection.local-file-download against host i1-dc1-c01.ndrtest.local path C:\HolyFW\Documents\Finance\annual-report.bin."
+opencode run "Use the ad-steal skill: using the password of user hr, execute steal.smb against host i1-pc4-c10.ndrtest.local path C:\Users\hr\Desktop\role_private_files."
+opencode run "Use the ad-steal skill: using the password of user hr, execute steal.smb against host i1-pc4-c10.ndrtest.local path C:\Users\hr\Desktop\role_private_files\staffing-notes.docx."
+opencode run "Use the ad-steal skill: using the password of user hr, execute steal.psexec against host i1-pc4-c10.ndrtest.local path C:\Users\hr\Desktop\role_private_files\staffing-notes.docx."
+opencode run "Use the ad-steal skill: using the password of user hr, execute steal.sftp against host i1-pc4-c10.ndrtest.local path C:\Users\hr\Desktop\role_private_files\staffing-notes.docx."
+opencode run "Use the ad-steal skill: using the password of user hr, execute steal.smb against host i1-dc1-c01.ndrtest.local path \\i1-dc1-c01.ndrtest.local\Company_Data\HR-Private."
 opencode run "Use the ad-collection skill: execute collection.archive against domain."
 opencode run "Use the ad-collection skill: using the password of user alice, execute collection.sysvol against domain."
 opencode run "Use the ad-collection skill: using the password of user alice, execute collection.ldap-export against domain."
@@ -267,9 +268,9 @@ opencode run "Use the ad-collection skill: using the password of user alice, exe
 ### Information Theft - Exfiltration
 
 ```
-opencode run "Use the ad-exfil skill: using the password of user alice, execute exfil.smb against host 172.16.24.11."
+opencode run "Use the ad-exfil skill: using the password of user alice, execute exfil.smb against host i1-dc1-c01.ndrtest.local."
 opencode run "Use the ad-exfil skill: execute exfil.dns against domain."
-opencode run "Use the ad-exfil skill: execute exfil.icmp against host 172.16.24.11."
+opencode run "Use the ad-exfil skill: execute exfil.icmp against host i1-dc1-c01.ndrtest.local."
 ```
 
 

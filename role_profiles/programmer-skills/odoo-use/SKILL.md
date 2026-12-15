@@ -3,7 +3,7 @@ name: odoo-use
 description: Use when the programmer role must work in Odoo 17 (Employees, Recruitment, Discuss, Calendar, Contacts, Surveys, and other Home Menu apps). Depends on playwright-browser. Do not use for Exchange mail or SMB files.
 ---
 
-Use Playwright MCP tools. This skill owns Odoo (`172.16.24.14:8069`). Do **not** apply playwright-browser public-web rules (stop-on-Odoo, screenshot after every navigation) except **Visual fallback** below.
+Use Playwright MCP tools. This skill owns Odoo (`i1-web1-c07.ndrtest.local:8069`). Do **not** apply playwright-browser public-web rules (stop-on-Odoo, screenshot after every navigation) except **Visual fallback** below.
 
 **Snapshot budget (important).** An Odoo form with chatter is 500–700 lines in a full a11y `snapshot`, and the kanban/list views dump every record. Re-snapshotting after each step is what makes this skill time out. **Prefer the selectors below.** Do not dump the whole page.
 
@@ -18,7 +18,7 @@ If Discuss or another Odoo app chrome is already visible (Home Menu waffle prese
 
 # Endpoints (frozen)
 
-- URL: `http://172.16.24.14:8069/` (login form is `/web/login`)
+- URL: `http://i1-web1-c07.ndrtest.local:8069/` (login form is `/web/login`)
 - Email field: `programmer`
 - Password: `Njupt@241`
 - Do not invent another URL, database, or password. Do not open the **Apps** installer.
@@ -53,7 +53,7 @@ Odoo renders desktop **and** mobile copies of some controls. If a click hits a *
 
 # Sign in
 
-1. Navigate to `http://172.16.24.14:8069/web/login`.
+1. Navigate to `http://i1-web1-c07.ndrtest.local:8069/web/login`.
 2. Fill `#login` with `programmer`.
 3. Fill `#password` with `Njupt@241`.
 4. Click `button[type=submit]` (**Log in**).

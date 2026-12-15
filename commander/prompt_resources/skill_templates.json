@@ -361,7 +361,7 @@
     "rules": [
       "Write the entire numbered list on one line inside the task string. Do not insert raw newlines.",
       "Every playwright task must include at least four numbered ops, a Verify: clause, and Close the browser after verification.",
-      "Public web only. Never use Google. Never open OWA or Odoo URLs (no /owa/, 172.16.24.12, i1-mail1-c02, or 172.16.24.14:8069).",
+      "Public web only. Never use Google. Never open OWA or Odoo URLs (no /owa/, i1-mail1-c02.ndrtest.local, i1-mail1-c02, or i1-web1-c07.ndrtest.local:8069).",
       "After search, prefer follow with nth, then scroll, extract.",
       "Do not invent in-page control names for unknown public sites.",
       "Do not emit REPLACE_ tokens or other placeholders."

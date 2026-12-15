@@ -504,6 +504,7 @@ def recent_actions(
                 "status": str(item.get("status") or "unknown"),
                 "completed_at": str(item.get("completed_at") or ""),
                 "signature": signature,
+                "failure_reason": str(item.get("failure_reason") or ""),
             }
         )
     return rows
@@ -536,9 +537,93 @@ def executed_today(
                 "completed_at": completed_at,
                 "technique_id": str(item.get("technique_id") or parsed.get("technique") or ""),
                 "action_signature": signature,
+                "failure_reason": str(item.get("failure_reason") or ""),
             }
         )
     return rows
+
+
+_FQDN_FAILURE_HINTS = (
+    "dns",
+    "resolve",
+    "resolution",
+    "host not found",
+    "unknown host",
+    "getaddrinfo",
+    "name or service",
+    "invalid host",
+    "timed out",
+    "timeout",
+    "unreachable",
+    "connection refused",
+    "connection failed",
+    "connect failed",
+    "network path",
+    "no route",
+    "socket",
+)
+
+
+def fqdn_failures(
+    tasks: Sequence[Mapping[str, str]],
+    state: Mapping[str, Any],
+    *,
+    limit: int,
+) -> list[dict[str, str]]:
+    """Recent failed actions that used a host FQDN for name/connection reasons."""
+    data = state if isinstance(state, Mapping) else {}
+    hosts: dict[str, dict[str, str]] = {}
+    domain = _domain(data)
+    dc_fqdn = str(domain.get("dc_fqdn") or "").strip()
+    dc_ip = str(domain.get("dc_ip") or "").strip()
+    if dc_fqdn and dc_ip:
+        hosts[dc_fqdn.lower()] = {"fqdn": dc_fqdn, "ip": dc_ip}
+    for host in data.get("hosts") or []:
+        if not isinstance(host, dict):
+            continue
+        fqdn = str(host.get("fqdn") or "").strip()
+        ip = str(host.get("ip") or "").strip()
+        if not fqdn or not ip:
+            continue
+        hosts[fqdn.lower()] = {"fqdn": fqdn, "ip": ip}
+    if not hosts:
+        return []
+    completed = [
+        item
+        for item in tasks
+        if str(item.get("completed_at") or "").strip() and str(item.get("task") or "").strip()
+    ]
+    rows: dict[tuple[str, str], dict[str, str]] = {}
+    for item in completed[-max(0, int(limit)) :]:
+        if str(item.get("status") or "") != "failed":
+            continue
+        parsed = _parsed_from_item(item) or {}
+        token = _host_token(str(parsed.get("target") or "")).lower()
+        path = str(parsed.get("path") or "").lower()
+        used_fqdn = ""
+        if token in hosts:
+            used_fqdn = token
+        else:
+            for fqdn in hosts:
+                if f"\\\\{fqdn}" in path:
+                    used_fqdn = fqdn
+                    break
+        if not used_fqdn:
+            continue
+        reason = str(item.get("failure_reason") or "").strip()
+        lowered = reason.lower()
+        if not any(hint in lowered for hint in _FQDN_FAILURE_HINTS):
+            continue
+        technique = str(item.get("technique_id") or parsed.get("technique") or "")
+        host = hosts[used_fqdn]
+        rows[(used_fqdn, technique)] = {
+            "fqdn": str(host.get("fqdn") or ""),
+            "ip": str(host.get("ip") or ""),
+            "technique": technique,
+            "failure_reason": reason,
+            "completed_at": str(item.get("completed_at") or ""),
+        }
+    return list(rows.values())[-10:]
 
 
 def active_cooldowns(
@@ -632,9 +717,12 @@ def _steal_host(state: Mapping[str, Any], token: str, *, share: bool) -> dict[st
         return host
     if not share:
         return None
-    dc_ip = str(_domain(state).get("dc_ip") or "").strip()
-    if token.strip().lower() == dc_ip.lower() and dc_ip:
-        return {"ip": dc_ip, "role": "dc"}
+    domain = _domain(state)
+    dc_ip = str(domain.get("dc_ip") or "").strip()
+    dc_fqdn = str(domain.get("dc_fqdn") or "").strip()
+    wanted = token.strip().lower()
+    if wanted and (wanted == dc_ip.lower() or wanted == dc_fqdn.lower()):
+        return {"ip": dc_ip, "fqdn": dc_fqdn, "role": "dc"}
     return None
 
 

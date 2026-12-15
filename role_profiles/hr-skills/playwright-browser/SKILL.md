@@ -16,9 +16,9 @@ This skill drives **public web** traffic. Do **not** open Exchange or Odoo with 
 Stop immediately if the current or next URL contains any of:
 
 - `/owa/`
-- `172.16.24.12`
+- `i1-mail1-c02.ndrtest.local`
 - `i1-mail1-c02`
-- `172.16.24.14:8069`
+- `i1-web1-c07.ndrtest.local:8069`
 
 Those pages belong to `exchange-use` or `odoo-use`. Do not continue with this skill’s ops. Do not open a second browser.
 
@@ -161,7 +161,7 @@ After the last op, take a screenshot, then satisfy `Verify:` from the prompt (UR
 
 - Do not load `/demo-skill`.
 - Do not search on Google.
-- Do not open `/owa/`, `172.16.24.12`, `i1-mail1-c02`, or Odoo `172.16.24.14:8069`.
+- Do not open `/owa/`, `i1-mail1-c02.ndrtest.local`, `i1-mail1-c02`, or Odoo `i1-web1-c07.ndrtest.local:8069`.
 - Do not skip `take_screenshot` after `goto` / `search` / `follow` or before Verify.
 - Do not chain clicks with no wait and no screenshot.
 - Do not keep unused tabs until the end of the day.

@@ -1,6 +1,6 @@
 # smb-access prompt templates
 
-Pass the quoted string to `opencode run`. Paths may use `/Company_Data/...`; the skill maps them to `\\172.16.24.11\Company_Data\...`. For `.docx`, the agent writes a Word document from `topic` and uploads it; `download` copies the share file to `Desktop\role_private_files`.
+Pass the quoted string to `opencode run`. Paths may use `/Company_Data/...`; the skill maps them to `\\i1-dc1-c01.ndrtest.local\Company_Data\...`. For `.docx`, the agent writes a Word document from `topic` and uploads it; `download` copies the share file to `Desktop\role_private_files`.
 
 ## Grammar
 

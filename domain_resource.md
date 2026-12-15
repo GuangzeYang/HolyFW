@@ -25,7 +25,7 @@ We use agents to define a set of roles, with each role assigned to a separate ho
 - Exchange email server
 - Web-based office automation system (Odoo)
 - SMB shared folders
-  - The FQDN of the shared server is `i2-dc0-c08.edrtest.local`.
+  - The FQDN of the shared server is `i1-dc1-c01.ndrtest.local`.
   - Available shared paths:
     - `Company_Data\Exchange`: Used to exchange large files temporarily between departments so that unnecessary files are not left in the Public folder.
     - `Company_Data\accountancy`: Reserved for Accountancy. Other employees are not allowed to access it. Accountancy uses this path to save or view Excel workbooks, TXT documents, CSV files, and other company-related files.
@@ -101,7 +101,7 @@ Template (one line; numbered ops; must include `Verify:` and `Close the browser 
 
 Ops: `goto` `search` `click` `type` `fill` `scroll` `wait` `select` `press` `check` `uncheck` `upload` `download` `extract` `follow` `hover` `back` `forward` `reload` `new tab`.
 
-Public web only. Do not use Google. Do not open OWA or Odoo URLs (`/owa/`, `172.16.24.12`, `i1-mail1-c02`, `172.16.24.14:8069`). Each Playwright task must include at least four numbered ops (for example `search` → `follow` → `scroll` → `extract`), plus `Verify:` and `Close the browser after verification.` After `search`, prefer `follow` with `nth`, then `scroll`, `extract`. Do not invent in-page control names for unknown public sites. Do not emit placeholder tokens.
+Public web only. Do not use Google. Do not open OWA or Odoo URLs (`/owa/`, `i1-mail1-c02.ndrtest.local`, `i1-mail1-c02`, `i1-web1-c07.ndrtest.local:8069`). Each Playwright task must include at least four numbered ops (for example `search` → `follow` → `scroll` → `extract`), plus `Verify:` and `Close the browser after verification.` After `search`, prefer `follow` with `nth`, then `scroll`, `extract`. Do not invent in-page control names for unknown public sites. Do not emit placeholder tokens.
 
 ## SMB Shared Folders
 

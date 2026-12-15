@@ -6,8 +6,8 @@
     "OWA: https://i1-mail1-c02.ndrtest.local/owa/",
     "Exchange account: ndrtest\\programmer",
     "Mailbox: programmer@ndrtest.local",
-    "Odoo: http://172.16.24.14:8069/ with account programmer",
-    "Allowed SMB: \\\\172.16.24.11\\Company_Data\\IT-Dev, \\\\172.16.24.11\\Company_Data\\Public, \\\\172.16.24.11\\Company_Data\\Exchange",
+    "Odoo: http://i1-web1-c07.ndrtest.local:8069/ with account programmer",
+    "Allowed SMB: \\\\i1-dc1-c01.ndrtest.local\\Company_Data\\IT-Dev, \\\\i1-dc1-c01.ndrtest.local\\Company_Data\\Public, \\\\i1-dc1-c01.ndrtest.local\\Company_Data\\Exchange",
     "SMB task paths: /Company_Data/IT-Dev, /Company_Data/Public, /Company_Data/Exchange",
     "FTPS: 172.16.24.15:21",
     "FTP task paths: /programmer"
