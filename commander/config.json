@@ -15,8 +15,7 @@
     "base_time": 9
   },
   "storage": {
-    "lock_timeout_seconds": 60,
-    "max_store_text": 65536
+    "lock_timeout_seconds": 60
   },
   "dispatch": {
     "soldier_timeout_seconds": 120.0,
@@ -39,8 +38,6 @@
       "sigma_eta": 0.18,
       "avoid_five_minutes": true
     },
-    "api_base_url": "https://api.deepseek.com",
-    "model": "deepseek-v4-pro",
     "request_timeout_seconds": 300,
     "max_tokens": 65536
   },
@@ -52,8 +49,6 @@
     "task_generation_constraints_file": "../task_generation_constraints.md"
   },
   "logging": {
-    "level": "INFO",
-    "backup_count": 7,
-    "rotation_interval_days": 1
+    "level": "INFO"
   }
 }

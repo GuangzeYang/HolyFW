@@ -170,7 +170,8 @@ DEFAULT_OBJECTIVES: list[dict[str, Any]] = [
 ]
 
 DEFAULT_PLANNER: dict[str, Any] = {
-    "recent_action_limit": 20,
+    "recent_batch_limit": 5,
+    "recent_action_limit": 15,
     "foothold_max_discovery_per_batch": 1,
     "foothold_min_collection_lateral": 2,
     "min_batch_for_collection_quota": 3,
@@ -219,6 +220,48 @@ def merge_planner_config(raw: Mapping[str, Any] | None) -> dict[str, Any]:
         if key in config:
             config[key] = value
     return config
+
+
+HISTORY_TASKS_PER_BATCH = 3
+
+
+def recent_history_limit(config: Mapping[str, Any] | None) -> int:
+    """Max completed-task records (full history and summary) sent to the model."""
+    data = config if isinstance(config, Mapping) else {}
+    batches = int(data.get("recent_batch_limit", 5) or 0)
+    return max(0, batches) * HISTORY_TASKS_PER_BATCH
+
+
+def preferred_auth_credential(state: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """Return the preferred password-backed admin account from ``state.users``."""
+    data = state if isinstance(state, Mapping) else {}
+    users = [user for user in (data.get("users") or []) if isinstance(user, dict)]
+
+    def candidate(user: Mapping[str, Any]) -> dict[str, Any] | None:
+        name = str(user.get("username") or "").strip()
+        if not name or not str(user.get("password") or "").strip():
+            return None
+        return {
+            "username": name,
+            "field": "password",
+            "is_domain_admin": bool(user.get("is_domain_admin")),
+        }
+
+    for user in users:
+        if user.get("is_domain_admin"):
+            found = candidate(user)
+            if found:
+                return found
+    for user in users:
+        if str(user.get("username") or "").strip().lower() == "administrator":
+            found = candidate(user)
+            if found:
+                return found
+    for user in users:
+        found = candidate(user)
+        if found:
+            return found
+    return None
 
 
 def normalize_path(path: str) -> str:
@@ -693,11 +736,16 @@ def filter_planner_batch(
     batch_size: int,
     now: datetime,
     config: Mapping[str, Any] | None = None,
+    accepted: Sequence[str] = (),
 ) -> tuple[list[str], list[str], bool]:
     """Keep tasks that satisfy signature, cooldown, and stage quotas.
 
-    The third value is false when a foothold batch still needs more collection
-    or lateral tasks. Callers retry unless this is the final attempt.
+    ``accepted`` are task strings already fixed for this batch (incremental
+    fill). Dedupe, technique caps, discovery quota, and collection/lateral
+    quotas are evaluated over accepted + newly kept. The returned list contains
+    only the newly kept tasks. The third value is false when the combined batch
+    still needs more collection or lateral tasks (or username enumeration for an
+    opening probe). Callers retry unless this is the final attempt.
     """
     planner = config if isinstance(config, Mapping) else merge_planner_config(None)
     constraints = batch_constraints_for(state, batch_size, planner, tasks, now)
@@ -709,12 +757,27 @@ def filter_planner_batch(
     }
     max_discovery = constraints["max_discovery"]
     max_same = int(constraints["max_same_technique"] or 0)
+    accepted_texts = list(accepted)
     kept: list[str] = []
     reasons: list[str] = []
     seen: set[str] = set()
     technique_counts: dict[str, int] = {}
     discovery_count = 0
     action_count = 0
+    for text in accepted_texts:
+        parsed = parse_task_action(text)
+        if parsed is None:
+            continue
+        signature = action_signature(parsed)
+        technique = parsed["technique"]
+        if signature in seen:
+            continue
+        seen.add(signature)
+        technique_counts[technique] = technique_counts.get(technique, 0) + 1
+        if technique.startswith("discovery."):
+            discovery_count += 1
+        if technique.startswith(("collection.", "lateral.")):
+            action_count += 1
     for text in texts:
         parsed = parse_task_action(text)
         if parsed is None:
@@ -766,12 +829,12 @@ def filter_planner_batch(
             discovery_count += 1
         if technique.startswith(("collection.", "lateral.")):
             action_count += 1
-        if len(kept) >= int(batch_size):
+        if len(accepted_texts) + len(kept) >= int(batch_size):
             break
     if opening:
         user_enum_count = sum(
             1
-            for text in kept
+            for text in [*accepted_texts, *kept]
             if (parse_task_action(text) or {}).get("technique") in USER_ENUM_TECHNIQUES
         )
         needs_user_enum = _user_enum_eligible(state)

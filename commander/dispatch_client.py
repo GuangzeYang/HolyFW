@@ -39,10 +39,6 @@ class DispatchOutcome:
     soldier_host: str = ""
     soldier_port: int = 0
 
-    @property
-    def busy(self) -> bool:
-        return self.status == "busy"
-
     def __bool__(self) -> bool:
         return self.ok
 

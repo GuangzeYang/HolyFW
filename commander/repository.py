@@ -32,20 +32,15 @@ class DailyTaskRepository:
         self,
         data_dir: Path,
         lock_timeout: int | None = None,
-        max_store_text: int | None = None,
     ):
-        if lock_timeout is None or max_store_text is None:
+        if lock_timeout is None:
             runtime_config = load_runtime_config()
             storage_config = get_storage_config(runtime_config)
-            if lock_timeout is None:
-                lock_timeout = storage_config["lock_timeout_seconds"]
-            if max_store_text is None:
-                max_store_text = storage_config["max_store_text"]
+            lock_timeout = storage_config["lock_timeout_seconds"]
 
         self.data_dir = data_dir.resolve()
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.lock_timeout = lock_timeout
-        self.max_store_text = max_store_text
 
     def day_path(self, date_str: str) -> Path:
         return tasks_path(self.data_dir, date_str)

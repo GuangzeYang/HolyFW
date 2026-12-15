@@ -16,8 +16,6 @@ from common.agent_request_abc import AgentRequestABC, AgentRequestError, AgentRe
 from common.llm_catalog import enabled_provider, is_proxy_provider, llm_json_path
 from common.user_env import get_user_env
 
-DEEPSEEK_API_KEY_ENV = "DEEPSEEK_API_KEY"
-
 
 @dataclass(slots=True)
 class DeepSeekConfig:

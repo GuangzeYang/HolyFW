@@ -173,7 +173,7 @@ class ScannerClockWrapTests(unittest.TestCase):
     def test_wrapped_next_task_stays_future(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        repo = DailyTaskRepository(Path(tmp.name), lock_timeout=5, max_store_text=1024)
+        repo = DailyTaskRepository(Path(tmp.name), lock_timeout=5)
         dispatched: list[str] = []
 
         def fake_dispatch(role: str, task_text: str, task_time: str | None = None, **_kwargs):

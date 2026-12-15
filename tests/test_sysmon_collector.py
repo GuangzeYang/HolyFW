@@ -432,89 +432,40 @@ class SoldierSpawnTests(unittest.TestCase):
         soldier._ACTIVE_PROCESSES.clear()
         soldier._SHUTTING_DOWN.clear()
 
-    def test_spawn_is_manual_only(self) -> None:
-        import soldier.soldier as soldier
-
-        with mock.patch("soldier.soldier.subprocess.Popen") as popen:
-            proc = soldier.spawn_sysmon_collector()
-
-        self.assertIsNone(proc)
-        self.assertEqual(soldier._ACTIVE_PROCESSES, {})
-        popen.assert_not_called()
-
-    def test_maybe_start_is_manual_only(self) -> None:
-        import soldier.soldier as soldier
-
-        with mock.patch("soldier.soldier.spawn_sysmon_collector") as spawn:
-            self.assertIsNone(soldier.maybe_start_sysmon_collector(enabled=False))
-            spawn.assert_not_called()
-
-        with mock.patch("soldier.soldier.spawn_sysmon_collector") as spawn:
-            self.assertIsNone(soldier.maybe_start_sysmon_collector(enabled=True))
-            spawn.assert_not_called()
-
-    def test_run_listen_does_not_spawn_sysmon(self) -> None:
+    def test_run_listen_shuts_down_on_listener_error(self) -> None:
         import soldier.soldier as soldier
 
         fake_sock = mock.MagicMock()
         fake_sock.accept.side_effect = OSError("stop-test")
-
-        def drive(*, no_sysmon: bool):
-            with tempfile.TemporaryDirectory() as tmp:
-                with (
-                    mock.patch("soldier.soldier.socket.socket", return_value=fake_sock),
-                    mock.patch(
-                        "soldier.soldier.resolve_listen",
-                        return_value=("127.0.0.1", 38472),
-                    ),
-                    mock.patch(
-                        "soldier.soldier.resolve_endpoint",
-                        return_value=("127.0.0.1", 38471),
-                    ),
-                    mock.patch("soldier.soldier.load_exec_timeout", return_value=5),
-                    mock.patch("soldier.soldier.load_worker_threads", return_value=1),
-                    mock.patch(
-                        "soldier.soldier.soldier_data_dir",
-                        return_value=Path(tmp),
-                    ),
-                    mock.patch("soldier.soldier.start_report_retry_thread"),
-                    mock.patch("soldier.soldier.maybe_start_sysmon_collector") as spawn,
-                    mock.patch("soldier.soldier.terminate_all_active_processes") as term,
-                ):
-                    with self.assertRaises(OSError):
-                        soldier.run_listen(
-                            Path(tmp) / "soldier.ini",
-                            None,
-                            None,
-                            None,
-                            None,
-                            no_sysmon=no_sysmon,
-                        )
-            return spawn, term
-
-        spawn, term = drive(no_sysmon=False)
-        spawn.assert_not_called()
-        term.assert_called_once()
-
-        spawn, _ = drive(no_sysmon=True)
-        spawn.assert_not_called()
-
-    def test_listen_forwards_no_sysmon_flag(self) -> None:
-        import soldier.soldier as soldier
-
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
             with (
-                mock.patch("soldier.soldier.run_listen") as listen,
-                mock.patch("soldier.soldier.soldier_data_dir", return_value=base),
+                mock.patch("soldier.soldier.socket.socket", return_value=fake_sock),
                 mock.patch(
-                    "soldier.soldier.configure_soldier_root_logging",
-                    return_value=base / "soldier.log",
+                    "soldier.soldier.resolve_listen",
+                    return_value=("127.0.0.1", 38472),
                 ),
-                mock.patch("soldier.soldier.default_config_path", return_value=base / "soldier.ini"),
+                mock.patch(
+                    "soldier.soldier.resolve_endpoint",
+                    return_value=("127.0.0.1", 38471),
+                ),
+                mock.patch("soldier.soldier.load_exec_timeout", return_value=5),
+                mock.patch("soldier.soldier.load_worker_threads", return_value=1),
+                mock.patch(
+                    "soldier.soldier.soldier_data_dir",
+                    return_value=Path(tmp),
+                ),
+                mock.patch("soldier.soldier.start_report_retry_thread"),
+                mock.patch("soldier.soldier.terminate_all_active_processes") as term,
             ):
-                soldier.main(["listen", "--no-sysmon"])
-        self.assertTrue(listen.call_args.kwargs["no_sysmon"])
+                with self.assertRaises(OSError):
+                    soldier.run_listen(
+                        Path(tmp) / "soldier.ini",
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+        term.assert_called_once()
 
 
 class ElevateTests(unittest.TestCase):

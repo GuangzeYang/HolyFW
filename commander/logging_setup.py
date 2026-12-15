@@ -6,7 +6,6 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any
 
 try:
     import colorlog
@@ -233,19 +232,3 @@ def write_interactive_log(
         f.write("\n".join(lines))
     return log_file
 
-
-# Backward-compatible alias used by older imports/tests during transition.
-def write_agent_response_log(
-    logs_dir: Path,
-    source: str,
-    attempt: int,
-    note: str = "interactive",
-    **kwargs: Any,
-) -> Path:
-    """Deprecated wrapper around :func:`write_interactive_log`."""
-    role = kwargs.pop("role", None) or source
-    kwargs.pop("prompt_text", None)
-    kwargs["caller"] = kwargs.get("caller") or source
-    # Ignore legacy note names such as api_response / request_started.
-    _ = note
-    return write_interactive_log(logs_dir, role=role, attempt=attempt, **kwargs)

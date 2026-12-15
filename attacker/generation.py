@@ -22,8 +22,12 @@ from attacker.planner import (
     executed_today,
     filter_planner_batch,
     merge_planner_config,
+    parse_task_action,
     planner_state_view,
+    preferred_auth_credential,
     recent_actions,
+    recent_history_limit,
+    USER_ENUM_TECHNIQUES,
 )
 from attacker.task_file import empty_slot_indices
 
@@ -237,30 +241,38 @@ def build_generation_messages(
     planner: Mapping[str, Any] | None = None,
     now: datetime | None = None,
     rejected: Sequence[str] | None = None,
+    accepted: Sequence[str] = (),
+    total_batch_size: int | None = None,
 ) -> tuple[str, str]:
     nets = tuple(str(item) for item in lab_nets if str(item).strip()) or lab_nets_from_config(None)
     config = merge_planner_config(planner)
     clock = now if now is not None else datetime.now().astimezone()
     view = planner_state_view(state)
     campaign = view.get("campaign") if isinstance(view.get("campaign"), dict) else {}
-    today_rows = executed_today(tasks, now=clock)
+    all_today_rows = executed_today(tasks, now=clock)
+    history_limit = recent_history_limit(config)
+    today_rows = all_today_rows[-history_limit:] if history_limit > 0 else []
     opening_line = (
         " executed_today is empty: emit only discovery probes, and include one username enumeration whose requires are met."
-        if not today_rows
+        if not all_today_rows
         else " When executed_today is non-empty, include one remote shell and one steal.smb of a Desktop\\role_private_files path or a Company_Data share path on the domain controller."
     )
+    overall_batch_size = int(total_batch_size) if total_batch_size is not None else int(batch_size)
+    accepted_list = list(accepted)
     payload: dict[str, Any] = {
         "batch_size": int(batch_size),
+        "accepted_tasks": accepted_list,
         "lab_nets": list(nets),
         "campaign": {
             "stage": campaign_stage(view),
             "goal": campaign.get("goal") or "",
             "objectives": campaign.get("objectives") or [],
         },
+        "preferred_auth": preferred_auth_credential(view),
         "recent_actions": recent_actions(tasks, limit=int(config["recent_action_limit"])),
         "executed_today": today_rows,
         "cooldowns": active_cooldowns(tasks, view, clock, config),
-        "batch_constraints": batch_constraints_for(view, int(batch_size), config, tasks, clock),
+        "batch_constraints": batch_constraints_for(view, overall_batch_size, config, tasks, clock),
         "prompt_template": prompt_template,
         "state": view,
         "output": (
@@ -271,8 +283,11 @@ def build_generation_messages(
             f"against host <ip> and against subnet <cidr> must lie in lab_nets {list(nets)}. "
             "Never copy example IPs or subnets from the prompt template. "
             "Obey batch_constraints and cooldowns. "
-            "Read executed_today and do not repeat a task already completed today. "
-            "A different query, path, tool, host, or user is a different action."
+            "Read executed_today (the most recent completed tasks) and do not repeat a task already completed today. "
+            "A different query, path, tool, host, or user is a different action. "
+            "For credential-backed tasks prefer the preferred_auth user when it is in state; never name a user absent from state. "
+            "If accepted_tasks is non-empty, those tasks are already fixed: emit only the requested additional count, "
+            "do not duplicate their signatures, and make the combined batch satisfy batch_constraints."
             + opening_line
         ),
     }
@@ -368,6 +383,7 @@ def request_task_batch(
         slot_batch_size if slot_batch_size is not None else batch_size,
     )
     rejected: list[str] = []
+    accepted: list[str] = []
     logger.info(
         "Requesting %s attacker task string(s) from %s model=%s base_url=%s (max_attempts=%s)",
         batch_size,
@@ -377,17 +393,24 @@ def request_task_batch(
         attempts,
     )
     for attempt in range(1, attempts + 1):
+        remaining = int(batch_size) - len(accepted)
+        if remaining <= 0:
+            return accepted[: int(batch_size)]
         logger.info(
-            "LLM fill attempt %s/%s provider=%s model=%s base_url=%s",
+            "LLM fill attempt %s/%s provider=%s model=%s base_url=%s remaining=%s accepted=%s",
             attempt,
             attempts,
             provider,
             model,
             base_url,
+            remaining,
+            len(accepted),
         )
         clock = now if now is not None else datetime.now().astimezone()
         system_text, user_text = build_generation_messages(
-            batch_size=batch_size,
+            batch_size=remaining,
+            total_batch_size=int(batch_size),
+            accepted=accepted,
             tasks=tasks,
             system_prompt=system_prompt,
             prompt_template=prompt_template,
@@ -463,23 +486,51 @@ def request_task_batch(
             batch_size=batch_size,
             now=clock,
             config=planner_config,
+            accepted=accepted,
         )
         rejected = lab_reasons + planner_reasons
         if rejected:
             logger.warning("Rejected attacker tasks on attempt %s: %s", attempt, rejected)
-        if len(kept) >= batch_size and quota_met:
+        for text in kept:
+            if text not in accepted:
+                accepted.append(text)
+            if len(accepted) >= int(batch_size):
+                break
+        if len(accepted) >= int(batch_size) and quota_met:
             logger.info("LLM returned %s task string(s)", batch_size)
-            return kept[:batch_size]
-        if kept and attempt == attempts:
+            return accepted[: int(batch_size)]
+        if accepted and attempt == attempts:
             logger.info(
                 "LLM returned %s planner-valid task string(s) (requested %s)",
-                len(kept),
+                len(accepted),
                 batch_size,
             )
-            return kept[:batch_size]
-        if kept or rejected:
+            return accepted[: int(batch_size)]
+        if len(accepted) >= int(batch_size) and not quota_met:
+            constraints = batch_constraints_for(state, int(batch_size), planner_config, tasks, clock)
+            if constraints.get("opening_probe"):
+                enum_rows = [
+                    text
+                    for text in accepted
+                    if (parse_task_action(text) or {}).get("technique") in USER_ENUM_TECHNIQUES
+                ]
+                accepted = enum_rows if enum_rows else accepted[:-1]
+            else:
+                accepted = [
+                    text
+                    for text in accepted
+                    if str((parse_task_action(text) or {}).get("technique") or "").startswith(
+                        ("collection.", "lateral.")
+                    )
+                ]
+            logger.warning(
+                "Batch quota not met; kept %s accepted task(s) and requesting %s replacement(s)",
+                len(accepted),
+                int(batch_size) - len(accepted),
+            )
+        if accepted or rejected:
             last_error = (
-                f"attempt {attempt}: {len(kept)} planner-valid task string(s) "
+                f"attempt {attempt}: {len(accepted)} planner-valid task string(s) "
                 f"(requested {batch_size})"
             )
             logger.warning("%s; retrying", last_error)

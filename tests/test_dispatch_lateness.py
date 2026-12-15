@@ -32,7 +32,7 @@ class DispatchLatenessWindowTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.repo = DailyTaskRepository(Path(self.tmp.name), lock_timeout=5, max_store_text=1024)
+        self.repo = DailyTaskRepository(Path(self.tmp.name), lock_timeout=5)
         self.today = datetime.now().strftime("%Y-%m-%d")
         self.dispatched: list[tuple[str, str, str | None]] = []
 

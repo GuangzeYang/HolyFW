@@ -10,7 +10,6 @@ import json
 from common import assign_task_id, existing_task_id, parse_hhmm_to_minute, save_json_atomic, strip_opencode_run_prefix
 from common.schedule_shift import SCHEDULE_SHIFT_KEY
 
-TASK_FIELDS = ("task_id", "task", "planned_time", "started_at", "completed_at")
 RESULT_FIELDS = ("exit_code", "status", "technique_id", "action_signature", "failure_reason")
 
 

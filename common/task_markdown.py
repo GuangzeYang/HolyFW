@@ -245,11 +245,6 @@ def stream_texts_from_record(record: Mapping[str, Any]) -> tuple[str, str]:
     return stderr, stdout
 
 
-def process_output_from_record(record: Mapping[str, Any]) -> str:
-    stderr, stdout = stream_texts_from_record(record)
-    return format_opencode_session(stdout, stderr)
-
-
 def _unwrap_fence(raw: str) -> str:
     text = raw.strip("\n")
     if not text:

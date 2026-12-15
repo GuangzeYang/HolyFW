@@ -172,6 +172,12 @@ After the foothold (`campaign.stage` is `collection`, the campaign stage, not th
 - Privilege expansion stays available when an objective still needs it.
 - Discovery is for a missing prerequisite or an object marked `stale`, not a routine refresh.
 
+## 5d. Batch context and credential preference
+
+- `executed_today` and `recent_actions` contain only the most recent completed tasks (default: last 5 batches = 15 tasks). Older tasks are still enforced through `cooldowns`; never emit a signature listed in `cooldowns`.
+- When `accepted_tasks` is non-empty, those tasks are already fixed for this batch. Emit only the requested additional count; do not duplicate their signatures or exceed their technique counts; accepted + new must satisfy `batch_constraints`.
+- When a technique needs a credential source (`using the password of user <name>` / `ntlm_hash`), prefer the `preferred_auth` account from the payload (the domain administrator with a known password, normally `Administrator`). Fall back to another user only when no administrator credential with a password exists in `state.users`, or when the path/ACL requires a specific account (for example `steal.*` folder access). Never name a user absent from `state.users`.
+
 ## 6. Worked examples (copy-paste commands)
 
 ### Discovery

@@ -286,17 +286,9 @@ class TaskScanner:
         """Ensure unified role task file exists, generate if missing."""
         return self.role_file_service.ensure_role_file(role_file)
     
-    def _generate_role_tasks(self, role_file: Path) -> bool:
-        """Generate role tasks using the configured model client."""
-        return self.role_file_service.generate_role_tasks(role_file)
-    
     def _load_role_tasks(self, role_file: Path) -> dict:
         """Load role tasks from file."""
         return self.role_file_service.load_role_tasks(role_file)
-    
-    def _save_role_tasks(self, role_file: Path, data: dict) -> None:
-        """Save role tasks to file."""
-        self.role_file_service.save_role_tasks(role_file, data)
     
     def ensure_commander_log_file_for_today(self) -> None:
         """If the calendar date changed, attach root file logging to commander_YYYY-MM-DD.log."""
@@ -395,7 +387,6 @@ def serve(
     host: str,
     port: int,
     data_dir: Path,
-    max_store_text: int,
     lock_timeout_seconds: int,
     max_line_bytes: int,
     recv_chunk_bytes: int,
@@ -421,7 +412,6 @@ def serve(
     repository = DailyTaskRepository(
         data_dir,
         lock_timeout=lock_timeout_seconds,
-        max_store_text=max_store_text,
     )
     roles = load_all_roles(target_ini_path)
     generation_roles = load_daily_generation_roles(target_ini_path)
@@ -575,7 +565,6 @@ def main(argv: list[str] | None = None) -> None:
         host,
         port,
         data_dir,
-        max_store_text=storage_config["max_store_text"],
         lock_timeout_seconds=storage_config["lock_timeout_seconds"],
         max_line_bytes=server_config["max_line_bytes"],
         recv_chunk_bytes=server_config["recv_chunk_bytes"],

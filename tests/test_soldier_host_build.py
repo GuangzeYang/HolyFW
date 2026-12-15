@@ -18,7 +18,6 @@ from soldier.host_build import (
     ensure_playwright,
     install_agents_md,
     load_jsonc,
-    merge_mcp_config,
     playwright_available,
     role_skill_source,
     run_build,
@@ -28,6 +27,7 @@ from soldier.host_build import (
 from common.opencode_install import (
     COMMANDER_OPENCODE_MERGE_KEYS,
     bind_opencode_provider_api_key_env,
+    merge_mcp_config,
     opencode_options_base_url,
     write_opencode_config,
 )

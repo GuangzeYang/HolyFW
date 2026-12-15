@@ -61,10 +61,6 @@ def opencode_json_path() -> Path:
     return opencode_config_dir() / "opencode.json"
 
 
-def opencode_jsonc_path() -> Path:
-    return opencode_config_dir() / "opencode.jsonc"
-
-
 def opencode_agents_md_path() -> Path:
     return opencode_config_dir() / "AGENTS.md"
 
@@ -265,10 +261,6 @@ def write_host_opencode_configs(
     root.mkdir(parents=True, exist_ok=True)
     _unlink_if_exists(root / "opencode.jsonc")
     return write_opencode_config(bundled_path, root / "opencode.json", keys=keys)
-
-
-merge_opencode_config = write_opencode_config
-merge_host_opencode_configs = write_host_opencode_configs
 
 
 def bind_opencode_provider_api_key_env(

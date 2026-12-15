@@ -1696,25 +1696,12 @@ def process_accepted_connection(
         raise
 
 
-def spawn_sysmon_collector() -> subprocess.Popen | None:
-    """Sysmon collection is manual-only; ``soldier`` does not start it."""
-    logging.info("Sysmon collector is manual-only; run sysmon-collect as Administrator")
-    return None
-
-
-def maybe_start_sysmon_collector(*, enabled: bool = True) -> subprocess.Popen | None:
-    logging.info("Sysmon collector is manual-only; run sysmon-collect as Administrator")
-    return None
-
-
 def run_listen(
     config_path: Path,
     bind: str | None,
     port: int | None,
     commander_host: str | None,
     commander_port: int | None,
-    *,
-    no_sysmon: bool = False,
 ) -> None:
     _SHUTTING_DOWN.clear()
     b, lp = resolve_listen(bind, port, config_path)
@@ -1833,11 +1820,6 @@ Default reads {DEFAULT_CONFIG_NAME} in same directory:
     listen_p.add_argument("--listen-port", type=int, default=None, help="listen port")
     listen_p.add_argument("--commander-host", default=None, help="report commander address (override INI)")
     listen_p.add_argument("--commander-port", type=int, default=None, help="report commander port")
-    listen_p.add_argument(
-        "--no-sysmon",
-        action="store_true",
-        help="accepted for compatibility; Sysmon collection is manual-only",
-    )
 
     report_p = sub.add_parser("report", help="manually report a receipt to commander")
     report_p.add_argument("--host", default=None, metavar="ADDR", help="commander address")
@@ -1894,7 +1876,6 @@ Default reads {DEFAULT_CONFIG_NAME} in same directory:
             getattr(args, "listen_port", None),
             getattr(args, "commander_host", None),
             getattr(args, "commander_port", None),
-            no_sysmon=bool(getattr(args, "no_sysmon", False)),
         )
         return 0
     if args.cmd == "report":

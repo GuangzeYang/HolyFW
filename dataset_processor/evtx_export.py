@@ -175,11 +175,3 @@ def add_export_evtx_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--wevtutil", default="wevtutil", help="wevtutil executable (Windows)")
 
-
-def add_export_evtx_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> argparse.ArgumentParser:
-    parser = sub.add_parser(
-        "export-evtx",
-        help="on Windows, export file evtx to XML for Linux extract (no pcap, no wevtutil on Linux)",
-    )
-    add_export_evtx_arguments(parser)
-    return parser

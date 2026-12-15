@@ -101,7 +101,6 @@ def _validate_schema(data: dict[str, Any]) -> None:
     _validate_hour_of_day(data, "scanner.base_time")
 
     _validate_positive_int(data, "storage.lock_timeout_seconds")
-    _validate_positive_int(data, "storage.max_store_text")
 
     soldier_timeout = _read_required(data, "dispatch.soldier_timeout_seconds", (int, float))
     if soldier_timeout <= 0:
@@ -130,8 +129,6 @@ def _validate_schema(data: dict[str, Any]) -> None:
             f"The configured generator.time_model.tasks_per_role={tasks_per_role} exceeds that limit. "
             "Reduce generator.time_model.tasks_per_role or lower generator.min_internal."
         )
-    _read_required(data, "generator.api_base_url", str)
-    _read_required(data, "generator.model", str)
     _validate_positive_int(data, "generator.request_timeout_seconds")
     _validate_positive_int(data, "generator.max_tokens")
     _validate_time_model(data)
@@ -143,8 +140,6 @@ def _validate_schema(data: dict[str, Any]) -> None:
     _read_required(data, "paths.task_generation_constraints_file", str)
 
     _read_required(data, "logging.level", str)
-    _validate_positive_int(data, "logging.backup_count")
-    _validate_positive_int(data, "logging.rotation_interval_days")
 
 
 def _validate_time_model(data: dict[str, Any]) -> None:
@@ -211,7 +206,6 @@ def get_scanner_config(data: dict[str, Any]) -> dict[str, Any]:
 def get_storage_config(data: dict[str, Any]) -> dict[str, Any]:
     return {
         "lock_timeout_seconds": _read_required(data, "storage.lock_timeout_seconds", int),
-        "max_store_text": _read_required(data, "storage.max_store_text", int),
     }
 
 
@@ -230,8 +224,6 @@ def get_generator_config(data: dict[str, Any]) -> dict[str, Any]:
             data, "generator.generation_retry_interval_seconds", int
         ),
         "min_internal": _read_required(data, "generator.min_internal", int),
-        "api_base_url": _read_required(data, "generator.api_base_url", str),
-        "model": _read_required(data, "generator.model", str),
         "request_timeout_seconds": _read_required(data, "generator.request_timeout_seconds", int),
         "max_tokens": _read_required(data, "generator.max_tokens", int),
         "time_model": {
@@ -264,6 +256,4 @@ def get_paths_config(data: dict[str, Any]) -> dict[str, Any]:
 def get_logging_config(data: dict[str, Any]) -> dict[str, Any]:
     return {
         "level": _read_required(data, "logging.level", str),
-        "backup_count": _read_required(data, "logging.backup_count", int),
-        "rotation_interval_days": _read_required(data, "logging.rotation_interval_days", int),
     }

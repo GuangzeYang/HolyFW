@@ -234,7 +234,7 @@ This is the main `commander` configuration file. It controls listening, scanning
 
 - `commander` listens on `0.0.0.0:38471`
 - Scan interval: `60` seconds
-- Task generation POSTs to the `llm.json` `enable: true` entry (`base_url` and `models`). Timeout and token limits still come from `generator` in `config.json` (`request_timeout_seconds`, `max_tokens`). `generator.api_base_url` / `generator.model` are leftover fields and are not used for the HTTP request.
+- Task generation POSTs to the `llm.json` `enable: true` entry (`base_url` and `models`). Timeout and token limits still come from `generator` in `config.json` (`request_timeout_seconds`, `max_tokens`).
 
 The API key is read from the user-level environment variable named by `llm.json` (`env` on the enabled provider). It is not stored in `commander/config.json` or `llm.json`. `commander build` writes `{env:...}` placeholders into `~/.config/opencode/opencode.json` from `commander/opencode.json`. See `commander config` and the generator section below.
 
@@ -327,7 +327,7 @@ Optional arguments:
 soldier listen --bind 0.0.0.0 --listen-port 38472 --commander-host 127.0.0.1 --commander-port 38471
 ```
 
-On Windows, `soldier listen` does not start Sysmon collection. Log collection is manual-only so `soldier` can start cleanly from a normal user session. The `--no-sysmon` flag is accepted for compatibility but has no effect.
+On Windows, `soldier listen` does not start Sysmon collection. Log collection is manual-only so `soldier` can start cleanly from a normal user session.
 
 #### Collect Sysmon logs
 
@@ -494,7 +494,6 @@ Controls scanning behavior:
 Controls task-file writes and output storage:
 
 - `lock_timeout_seconds`: File-lock timeout
-- `max_store_text`: Legacy field; commander no longer stores soldier process output
 
 ### dispatch
 
@@ -506,7 +505,7 @@ Controls task dispatch:
 
 ### generator
 
-Controls retry/timeout for task generation (`max_attempts`, `request_timeout_seconds`, `max_tokens`). Runtime `base_url` and model name come from the enabled provider in `llm.json`, not from `generator.api_base_url` / `generator.model`. Commander logs `LLM provider=... model=... base_url=...` at startup, on each generate, and in `agent_responses_*/` interactive files.
+Controls retry/timeout for task generation (`max_attempts`, `request_timeout_seconds`, `max_tokens`). Runtime `base_url` and model name come from the enabled provider in `llm.json`. Commander logs `LLM provider=... model=... base_url=...` at startup, on each generate, and in `agent_responses_*/` interactive files.
 
 The API key is not stored in `config.json` or `llm.json`. Set it with:
 
@@ -533,8 +532,6 @@ For example, `domain_resource_file` currently defaults to `../domain_resource.md
 Controls logging:
 
 - `level`
-- `backup_count`
-- `rotation_interval_days`
 
 ## Advanced `commander.ini` Details
 

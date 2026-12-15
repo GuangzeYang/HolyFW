@@ -362,16 +362,6 @@ def validate_generated_task_file(
     return None, None, normalized, file_size
 
 
-def promote_candidate_task_file(candidate_file: Path, final_file: Path, data: dict[str, Any]) -> None:
-    """Persist normalized tasks to the final path and remove the candidate file."""
-    save_json_atomic(final_file, data)
-    if candidate_file.exists():
-        try:
-            candidate_file.unlink()
-        except OSError:
-            pass
-
-
 def _normalize_roles(roles: tuple[str, ...] | list[str] | None) -> tuple[str, ...]:
     if roles is None:
         raise ValueError("roles must be provided explicitly")

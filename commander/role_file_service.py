@@ -112,9 +112,6 @@ class RoleTaskFileService:
         self._generation_lock = threading.Lock()
         self._statistic_written_date: str | None = None
 
-    def get_today_role_task_file(self) -> Path:
-        return self.get_role_task_file(date.today())
-
     def get_role_task_file(self, day: date | str) -> Path:
         iso = day.isoformat() if isinstance(day, date) else str(day).strip()
         return self.repository.day_path(iso)
@@ -415,9 +412,3 @@ class RoleTaskFileService:
             logging.error(f"Failed to load role tasks from {role_file}: {e}")
             return {}
 
-    def save_role_tasks(self, role_file: Path, data: dict[str, Any]) -> None:
-        try:
-            self.repository.save_path(role_file, data)
-            logging.debug(f"Saved role tasks to {role_file}")
-        except OSError as e:
-            logging.error(f"Failed to save role tasks to {role_file}: {e}")

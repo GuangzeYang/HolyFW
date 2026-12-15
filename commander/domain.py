@@ -42,13 +42,3 @@ def move_to_waiting(current: object) -> tuple[bool, str]:
     if can_transition(normalized, STATUS_WAITING):
         return True, STATUS_WAITING
     return False, normalized
-
-
-def apply_report_transition(current: object, report_status: str) -> tuple[bool, str]:
-    """Validate transition into successed/failed when processing reports."""
-    normalized = normalize_status(current)
-    if report_status not in {STATUS_SUCCESSED, STATUS_FAILED}:
-        return False, normalized
-    if can_transition(normalized, report_status):
-        return True, report_status
-    return False, normalized

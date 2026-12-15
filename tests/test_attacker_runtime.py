@@ -18,6 +18,7 @@ from attacker.logging_setup import write_request_task_md
 
 from attacker.execute import MISSING_EXIT_CODE, execute_task, run_opencode
 from attacker.generation import (
+    build_generation_messages,
     fill_next_batch,
     filter_tasks_to_lab_nets,
     load_generation_resources,
@@ -30,6 +31,7 @@ from attacker.planner import (
     executed_today,
     filter_planner_batch,
     parse_task_action,
+    preferred_auth_credential,
     record_campaign_progress,
     SUPPORTED_TECHNIQUES,
 )
@@ -1308,6 +1310,43 @@ class GenerationMessageTests(unittest.TestCase):
         self.assertIn("batch_constraints", user_payload)
         self.assertIn(user_payload["campaign"]["stage"], {"orientation", "enumeration", "collection"})
 
+    def test_payload_caps_history_at_five_batches_and_prefers_admin_credential(self) -> None:
+        now = datetime(2026, 8, 23, 11, 0)
+        tasks = [
+            {
+                "task": f"completed-task-{i}",
+                "completed_at": f"2026-08-23T{9 + (i // 6):02d}:{(i % 6) * 9:02d}:00",
+                "status": "success",
+                "planned_time": "09:00",
+                "started_at": "2026-08-23T09:00:00",
+                "task_id": f"{i:016d}",
+            }
+            for i in range(18)
+        ]
+        state = _foothold_state()
+        state["users"] = [
+            {"username": "alice", "password": "secret"},
+            {"username": "Administrator", "password": "admin-secret", "is_domain_admin": True},
+        ]
+        _system, user_text = build_generation_messages(
+            batch_size=3,
+            tasks=tasks,
+            system_prompt="system",
+            prompt_template="template",
+            state=state,
+            lab_nets=("172.16.24.0/24",),
+            now=now,
+        )
+        payload = json.loads(user_text)
+        self.assertEqual(len(payload["executed_today"]), 15)
+        self.assertEqual(len(payload["recent_actions"]), 15)
+        self.assertEqual(payload["executed_today"][0]["task"], "completed-task-3")
+        self.assertEqual(payload["executed_today"][-1]["task"], "completed-task-17")
+        self.assertEqual(payload["preferred_auth"]["username"], "Administrator")
+        self.assertEqual(payload["preferred_auth"]["field"], "password")
+        self.assertEqual(payload["accepted_tasks"], [])
+        self.assertFalse(payload["batch_constraints"]["opening_probe"])
+
     def test_rejects_host_outside_configured_lab_net(self) -> None:
         lab = ("172.16.24.0/24",)
         outside = "Use the ad-attack skill: execute discovery.port-scan against host 192.168.14.71."
@@ -1411,6 +1450,146 @@ class GenerationMessageTests(unittest.TestCase):
         self.assertEqual(catalog_rows, SUPPORTED_TECHNIQUES)
         for technique_id in CATALOG_TECHNIQUE_IDS:
             self.assertIn(f"`{technique_id}`", prompt_template)
+
+
+class IncrementalBatchFillTests(unittest.TestCase):
+    _T1 = "Use the ad-lateral skill: using the password of user alice, execute lateral.exec-wmiexec against host 172.16.24.21."
+    _T2 = "Use the ad-lateral skill: using the password of user alice, execute lateral.remote-query against host 172.16.24.21 query systeminfo."
+    _T3 = "Use the ad-lateral skill: using the password of user alice, execute lateral.remote-query against host 172.16.24.21 query whoami."
+    _T4 = "Use the ad-lateral skill: using the password of user alice, execute lateral.remote-query against host 172.16.24.21 query ipconfig."
+    _DCSYNC = "Use the ad-credential skill: using the password of user alice, execute credential.dcsync against domain."
+    _KERB = "Use the ad-credential skill: using the password of user alice, execute credential.kerberoast against domain."
+
+    @staticmethod
+    def _completed_tasks() -> list[dict[str, str]]:
+        return [
+            {
+                "task": "Use the ad-discovery skill: execute discovery.orientation against domain.",
+                "completed_at": "2026-08-23T09:00:00",
+                "status": "success",
+                "planned_time": "09:00",
+                "started_at": "2026-08-23T09:00:00",
+                "task_id": "c" * 16,
+            }
+        ]
+
+    @staticmethod
+    def _response(*texts: str) -> AgentResponse:
+        return AgentResponse(
+            model="test",
+            response_text=json.dumps({"tasks": list(texts)}),
+            status_code=200,
+            elapsed_seconds=0.1,
+            raw_response_text="{}",
+        )
+
+    def test_supplement_keeps_valid_tasks_and_requests_only_missing(self) -> None:
+        client = mock.Mock()
+        client.request_completion.side_effect = [
+            self._response(self._T1, self._T2, self._T2),
+            self._response(self._T3),
+        ]
+        result = request_task_batch(
+            batch_size=3,
+            tasks=self._completed_tasks(),
+            agent_client=client,
+            system_prompt="system",
+            prompt_template="template",
+            state=_foothold_state(),
+            max_attempts=3,
+            lab_nets=("172.16.24.0/24",),
+            now=datetime(2026, 8, 23, 11, 0),
+        )
+        self.assertEqual(result, [self._T1, self._T2, self._T3])
+        self.assertEqual(client.request_completion.call_count, 2)
+        second_payload = json.loads(client.request_completion.call_args_list[1].args[0])
+        self.assertEqual(second_payload["batch_size"], 1)
+        self.assertEqual(second_payload["accepted_tasks"], [self._T1, self._T2])
+        self.assertEqual(second_payload["batch_constraints"]["min_collection_or_lateral"], 2)
+
+    def test_supplement_survives_transient_llm_error(self) -> None:
+        client = mock.Mock()
+        client.request_completion.side_effect = [
+            self._response(self._T1, self._T2, self._T2),
+            AgentRequestError("LLM API (xlc-proxy) returned HTTP 503", status_code=503),
+            self._response(self._T3),
+        ]
+        result = request_task_batch(
+            batch_size=3,
+            tasks=self._completed_tasks(),
+            agent_client=client,
+            system_prompt="system",
+            prompt_template="template",
+            state=_foothold_state(),
+            max_attempts=3,
+            lab_nets=("172.16.24.0/24",),
+            now=datetime(2026, 8, 23, 11, 0),
+        )
+        self.assertEqual(result, [self._T1, self._T2, self._T3])
+        self.assertEqual(client.request_completion.call_count, 3)
+        third_payload = json.loads(client.request_completion.call_args_list[2].args[0])
+        self.assertEqual(third_payload["batch_size"], 1)
+        self.assertEqual(third_payload["accepted_tasks"], [self._T1, self._T2])
+
+    def test_full_batch_with_quota_shortfall_keeps_contributors_and_refills(self) -> None:
+        client = mock.Mock()
+        client.request_completion.side_effect = [
+            self._response(self._T1, self._DCSYNC, self._KERB),
+            self._response(self._T3, self._T4),
+        ]
+        result = request_task_batch(
+            batch_size=3,
+            tasks=self._completed_tasks(),
+            agent_client=client,
+            system_prompt="system",
+            prompt_template="template",
+            state=_foothold_state(),
+            max_attempts=3,
+            lab_nets=("172.16.24.0/24",),
+            now=datetime(2026, 8, 23, 11, 0),
+        )
+        self.assertEqual(result, [self._T1, self._T3, self._T4])
+        self.assertEqual(client.request_completion.call_count, 2)
+        second_payload = json.loads(client.request_completion.call_args_list[1].args[0])
+        self.assertEqual(second_payload["batch_size"], 2)
+        self.assertEqual(second_payload["accepted_tasks"], [self._T1])
+
+    def test_filter_quota_counts_accepted_tasks(self) -> None:
+        kept, _reasons, quota_met = filter_planner_batch(
+            [self._DCSYNC],
+            state=_foothold_state(),
+            tasks=self._completed_tasks(),
+            batch_size=3,
+            now=datetime(2026, 8, 23, 11, 0),
+            accepted=[self._T1, self._T2],
+        )
+        self.assertEqual(kept, [self._DCSYNC])
+        self.assertTrue(quota_met)
+
+    def test_filter_rejects_duplicates_and_technique_cap_across_accepted(self) -> None:
+        state = _foothold_state()
+        tasks = self._completed_tasks()
+        now = datetime(2026, 8, 23, 11, 0)
+        duplicate, reasons, _quota = filter_planner_batch(
+            [self._T1],
+            state=state,
+            tasks=tasks,
+            batch_size=3,
+            now=now,
+            accepted=[self._T1, self._T2],
+        )
+        self.assertEqual(duplicate, [])
+        self.assertTrue(any(reason.startswith("duplicate signature") for reason in reasons))
+        capped, cap_reasons, _quota = filter_planner_batch(
+            [self._T4],
+            state=state,
+            tasks=tasks,
+            batch_size=3,
+            now=now,
+            accepted=[self._T2, self._T3],
+        )
+        self.assertEqual(capped, [])
+        self.assertTrue(any(reason.startswith("technique cap:") for reason in cap_reasons))
 
 
 class RequestTaskMdTests(unittest.TestCase):
@@ -1633,6 +1812,26 @@ def _query(name: str) -> str:
 
 
 class PlannerConstraintTests(unittest.TestCase):
+    def test_preferred_auth_prefers_password_backed_admin(self) -> None:
+        state = {
+            "users": [
+                {"username": "alice", "password": "pw"},
+                {"username": "Administrator", "password": "admin-pw", "is_domain_admin": True},
+            ]
+        }
+        picked = preferred_auth_credential(state)
+        assert picked is not None
+        self.assertEqual(picked["username"], "Administrator")
+        self.assertEqual(picked["field"], "password")
+        self.assertNotIn("admin-pw", json.dumps(picked))
+        self.assertEqual(
+            preferred_auth_credential({"users": [{"username": "alice", "password": "pw"}]})["username"],
+            "alice",
+        )
+        self.assertIsNone(
+            preferred_auth_credential({"users": [{"username": "Administrator", "is_domain_admin": True}]})
+        )
+
     def test_query_and_path_are_different_signatures(self) -> None:
         systeminfo = parse_task_action(_query("systeminfo"))
         whoami = parse_task_action(_query("whoami"))
